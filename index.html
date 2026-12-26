@@ -1791,13 +1791,25 @@
     }
   }
 
-  // West Sink Counter (Sage Green cabinetry + 6 cm switchable countertop)
-  makeBoxMesh(0.00, 0.00, 0.92, 0.56, 0.14, 2.58, { color: SAGE_DARK, group: 'furniture', phase: 'opt4' });
-  makeBoxMesh(0.00, 0.14, 0.92, 0.62, 0.70, 2.58, { color: SAGE, group: 'furniture', phase: 'opt4' });
+  // West Sink Counter (Sage Green cabinetry + 6 cm switchable countertop + 14-place Stainless Dishwasher on North side!)
+  // Dishwasher (60 x 60 x 84 cm) directly on floor at Z = 0.99..1.59
+  makeBoxMesh(0.02, 0.00, 0.99, 0.60, 0.84, 0.60, { color: [0.76, 0.79, 0.82, 1], group: 'furniture', phase: 'opt4' }); // inox body
+  makeBoxMesh(0.615, 0.72, 0.995, 0.015, 0.11, 0.59, { color: [0.16, 0.17, 0.19, 1], group: 'furniture', phase: 'opt4' }); // dark control panel
+  makeBoxMesh(0.625, 0.68, 1.14, 0.025, 0.025, 0.30, { color: [0.35, 0.37, 0.40, 1], group: 'furniture', phase: 'opt4' }); // handle
+  // Remaining sage green cabinet under West counter (Z = 1.62..3.50)
+  makeBoxMesh(0.00, 0.00, 1.62, 0.56, 0.14, 1.88, { color: SAGE_DARK, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(0.00, 0.14, 1.62, 0.62, 0.70, 1.88, { color: SAGE, group: 'furniture', phase: 'opt4' });
   addOpt4Countertop(0.00, 0.84, 0.90, 0.65, 0.06, 2.60, 1.2);
-  makeBoxMesh(0.12, 0.896, 1.62, 0.40, 0.014, 0.56, { color: INOX_LIGHT, group: 'furniture', phase: 'opt4' });
-  makeBoxMesh(0.05, 0.90, 1.88, 0.035, 0.36, 0.035, { color: IRON, group: 'furniture', phase: 'opt4' });
-  makeBoxMesh(0.05, 1.24, 1.88, 0.18, 0.03, 0.035, { color: IRON, group: 'furniture', phase: 'opt4' });
+
+  // CORNER SINK (Cuba de canto Oeste-Sul, X = 0..0.90, Z = 2.62..3.50 — aproveitando o canto do U!)
+  // Corner cabinet extension (gives generous depth for corner sink & angled access)
+  makeBoxMesh(0.56, 0.00, 2.66, 0.30, 0.14, 0.30, { color: SAGE_DARK, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(0.56, 0.14, 2.64, 0.32, 0.70, 0.32, { color: SAGE, group: 'furniture', phase: 'opt4' });
+  addOpt4Countertop(0.56, 0.84, 2.62, 0.34, 0.06, 0.34, 1.2);
+  // Stainless steel corner sink basin + matte-black gourmet faucet tucked in West-South corner
+  makeBoxMesh(0.22, 0.896, 2.86, 0.46, 0.014, 0.44, { color: INOX_LIGHT, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(0.10, 0.90, 3.36, 0.035, 0.36, 0.035, { color: IRON, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(0.10, 1.24, 3.20, 0.16, 0.03, 0.18, { color: IRON, group: 'furniture', phase: 'opt4' });
 
   // South base cabinet (Sage Green + 6 cm switchable countertop) + Industrial slim iron & wood open shelves over floral tiles!
   makeBoxMesh(0.65, 0.00, 2.92, 1.30, 0.14, 0.58, { color: SAGE_DARK, group: 'furniture', phase: 'opt4' });
