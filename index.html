@@ -55,7 +55,7 @@
       <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold text-xs shrink-0">3D</span>
       <div class="min-w-0">
         <h1 class="text-sm font-semibold leading-tight truncate">Mapeamento 3D · Opção 4 (Casa de Vó + Industrial)</h1>
-        <p class="text-xs text-[var(--muted-foreground)] truncate">1 dedo / Esquerdo: girar · 2 dedos / Direito: zoom e arrastar</p>
+        <p class="text-xs text-[var(--muted-foreground)] truncate">1 dedo / Esquerdo: girar · 2 dedos / Meio ou Direito: zoom e arrastar</p>
       </div>
     </div>
 
@@ -284,6 +284,15 @@
         </div>
       </div>
     </aside>
+  </div>
+
+  <!-- Fullscreen Render Preview Modal -->
+  <div id="render-modal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-3">
+    <div class="w-full max-w-4xl flex items-center justify-between gap-2 mb-2">
+      <span class="text-xs sm:text-sm font-semibold text-white truncate">Prévia Fotorrealista · Granito Branco Itaúnas + Ladrilho Geométrico</span>
+      <button id="btn-render-close" type="button" class="px-3 py-1.5 rounded-lg bg-white/15 text-white text-xs font-medium hover:bg-white/25 shrink-0">Fechar ✕</button>
+    </div>
+    <img src="./render.jpg" alt="Render Fotorrealista" class="max-h-[82vh] max-w-full rounded-xl border border-white/15 object-contain shadow-2xl" />
   </div>
 
 <script>
@@ -2147,50 +2156,7 @@
 
     // Draw 2D overlay (dimensions & room labels)
     drawOverlay(vp);
-    
-  // Mobile 2-finger pinch-to-zoom & 2-finger pan
-  let prevPinchDist = 0, prevMidX = 0, prevMidY = 0;
-
-  glCanvas.addEventListener('touchstart', e => {
-    if (e.touches.length === 2) {
-      dragging = false;
-      const t0 = e.touches[0], t1 = e.touches[1];
-      prevPinchDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-      prevMidX = (t0.clientX + t1.clientX) / 2;
-      prevMidY = (t0.clientY + t1.clientY) / 2;
-    }
-  }, { passive: false });
-
-  glCanvas.addEventListener('touchmove', e => {
-    if (e.touches.length === 2) {
-      e.preventDefault();
-      const t0 = e.touches[0], t1 = e.touches[1];
-      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-      const midX = (t0.clientX + t1.clientX) / 2;
-      const midY = (t0.clientY + t1.clientY) / 2;
-      if (prevPinchDist > 10) {
-        const ratio = prevPinchDist / Math.max(10, dist);
-        cam.tDist = Math.max(1.4, Math.min(28, cam.tDist * ratio));
-      }
-      const dx = midX - prevMidX;
-      const dy = midY - prevMidY;
-      const s = cam.tDist * 0.0016;
-      const cy = Math.cos(cam.tYaw), sy = Math.sin(cam.tYaw);
-      const cp = Math.cos(cam.tPitch), sp = Math.sin(cam.tPitch);
-      cam.tTarget[0] += (-dx * cy - dy * sp * sy) * s;
-      cam.tTarget[1] += (dy * cp) * s;
-      cam.tTarget[2] += (dx * sy - dy * sp * cy) * s;
-      prevPinchDist = dist; prevMidX = midX; prevMidY = midY;
-    }
-  }, { passive: false });
-
-  const renderModal = document.getElementById('render-modal');
-  document.getElementById('btn-render-modal').addEventListener('click', () => renderModal.classList.remove('hidden'));
-  document.getElementById('btn-render-close').addEventListener('click', () => renderModal.classList.add('hidden'));
-  renderModal.addEventListener('click', e => { if (e.target === renderModal) renderModal.classList.add('hidden'); });
-
-  requestAnimationFrame(render);
-
+    requestAnimationFrame(render);
   }
 
   function drawOverlay(vp) {
@@ -2326,7 +2292,7 @@
     cam.tDist = p.dist;
     cam.tTarget = [...p.target];
 
-    document.querySelectorAll('#camera-bar button').forEach(btn => {
+    document.querySelectorAll('#camera-bar button[data-cam]').forEach(btn => {
       const on = btn.dataset.cam === name;
       btn.className = on
         ? 'pill-btn px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
@@ -2334,7 +2300,7 @@
     });
   };
 
-  document.querySelectorAll('#camera-bar button').forEach(btn => {
+  document.querySelectorAll('#camera-bar button[data-cam]').forEach(btn => {
     btn.addEventListener('click', () => window.setCamera(btn.dataset.cam));
   });
 
@@ -2406,17 +2372,56 @@
     panel.classList.remove('flex');
   });
 
+  
+  // Mobile 2-finger pinch-to-zoom & 2-finger pan
+  let prevPinchDist = 0, prevMidX = 0, prevMidY = 0;
+
+  glCanvas.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) {
+      dragging = false;
+      const t0 = e.touches[0], t1 = e.touches[1];
+      prevPinchDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      prevMidX = (t0.clientX + t1.clientX) / 2;
+      prevMidY = (t0.clientY + t1.clientY) / 2;
+    }
+  }, { passive: false });
+
+  glCanvas.addEventListener('touchmove', e => {
+    if (e.touches.length === 2) {
+      e.preventDefault();
+      dragging = false;
+      const t0 = e.touches[0], t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const midX = (t0.clientX + t1.clientX) / 2;
+      const midY = (t0.clientY + t1.clientY) / 2;
+      if (prevPinchDist > 10) {
+        const ratio = prevPinchDist / Math.max(10, dist);
+        cam.tDist = Math.max(1.4, Math.min(28, cam.tDist * ratio));
+      }
+      const dx = midX - prevMidX;
+      const dy = midY - prevMidY;
+      const s = cam.tDist * 0.0016;
+      const cy = Math.cos(cam.tYaw), sy = Math.sin(cam.tYaw);
+      const cp = Math.cos(cam.tPitch), sp = Math.sin(cam.tPitch);
+      cam.tTarget[0] += (-dx * cy - dy * sp * sy) * s;
+      cam.tTarget[1] += (dy * cp) * s;
+      cam.tTarget[2] += (dx * sy - dy * sp * cy) * s;
+      prevPinchDist = dist; prevMidX = midX; prevMidY = midY;
+    }
+  }, { passive: false });
+
+  const renderModal = document.getElementById('render-modal');
+  const btnRenderOpen = document.getElementById('btn-render-modal');
+  const btnRenderClose = document.getElementById('btn-render-close');
+  if (renderModal && btnRenderOpen && btnRenderClose) {
+    btnRenderOpen.addEventListener('click', () => renderModal.classList.remove('hidden'));
+    btnRenderClose.addEventListener('click', () => renderModal.classList.add('hidden'));
+    renderModal.addEventListener('click', e => { if (e.target === renderModal) renderModal.classList.add('hidden'); });
+  }
+
   requestAnimationFrame(render);
+
 })();
 </script>
-
-  <!-- Fullscreen Render Preview Modal -->
-  <div id="render-modal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-3">
-    <div class="w-full max-w-4xl flex items-center justify-between gap-2 mb-2">
-      <span class="text-xs sm:text-sm font-semibold text-white truncate">Prévia Fotorrealista · Granito Branco Itaúnas + Ladrilho Geométrico</span>
-      <button id="btn-render-close" class="px-3 py-1.5 rounded-lg bg-white/15 text-white text-xs font-medium hover:bg-white/25 shrink-0">Fechar ✕</button>
-    </div>
-    <img src="./render.jpg" alt="Render Fotorrealista" class="max-h-[82vh] max-w-full rounded-xl border border-white/15 object-contain shadow-2xl" />
-  </div>
 </body>
 </html>
