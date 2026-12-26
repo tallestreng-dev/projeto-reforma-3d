@@ -1,0 +1,2422 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mapeamento 3D — Áreas 1, 2 e 3 (Estado Atual)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #0f1115;
+      --card: #171a21;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --border: #2a303c;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --success: #22c55e;
+      --warning: #f59e0b;
+    }
+    #gl-canvas { touch-action: none; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #viewport-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    #gl-canvas { cursor: grab; }
+    #gl-canvas:active { cursor: grabbing; }
+    #overlay-canvas { pointer-events: none; }
+    .pill-btn {
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased flex flex-col h-full">
+
+  <!-- Top Bar -->
+  <header class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] bg-[var(--card)] shrink-0 z-20">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold text-xs shrink-0">3D</span>
+      <div class="min-w-0">
+        <h1 class="text-sm font-semibold leading-tight truncate">Mapeamento 3D · Opção 4 (Casa de Vó + Industrial)</h1>
+        <p class="text-xs text-[var(--muted-foreground)] truncate">1 dedo / Esquerdo: girar · 2 dedos / Direito: zoom e arrastar</p>
+      </div>
+    </div>
+
+    <!-- Camera Presets -->
+    <div class="flex items-center gap-1 overflow-x-auto whitespace-nowrap max-w-full py-0.5" id="camera-bar">
+      <button data-cam="overview" class="pill-btn px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]">Geral 3D</button>
+      <button data-cam="top" class="pill-btn px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)]">Planta 2D</button>
+      <button data-cam="area1" class="pill-btn px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)]">1 · Cozinha</button>
+      <button data-cam="area2" class="pill-btn px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)]">2 · Copa/Jardim</button>
+      <button data-cam="area3" class="pill-btn px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)]">3 · Sala TV</button>
+      <button data-cam="leitura" class="pill-btn px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)]">Canto Leitura</button>
+      <button data-cam="lavabo" class="pill-btn px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)]">Lavabo</button>
+      <button id="btn-render-modal" type="button" class="pill-btn px-2.5 py-1 rounded-md text-xs font-semibold border border-amber-500/60 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25">Foto Render</button>
+      <button data-cam="novas" class="pill-btn px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)]">Demarcadas</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex flex-1 min-h-0 relative">
+    <!-- 3D Viewport -->
+    <div id="viewport-wrap" class="flex-1 min-w-0 relative">
+      <canvas id="gl-canvas"></canvas>
+      <canvas id="overlay-canvas"></canvas>
+
+      <!-- Floating Controls Bottom-Left -->
+      <div class="absolute bottom-3 left-3 flex flex-wrap items-center gap-1.5 z-10 max-w-[calc(100%-1.5rem)]">
+        <div class="flex items-center rounded-lg border border-[var(--border)] bg-[var(--card)]/95 backdrop-blur p-1 gap-1 shadow-sm">
+          <span class="text-xs text-[var(--muted-foreground)] px-1.5 hidden sm:inline">Opção:</span>
+          <button data-phase="opt4" class="phase-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Op.4 · Vó + Industrial</button>
+          <button data-phase="opt3" class="phase-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)]">Op.3 · Vintage</button>
+          <button data-phase="opt2" class="phase-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)]">Op.2 · U</button>
+          <button data-phase="proposed" class="phase-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)]">Op.1 · Ilha</button>
+          <button data-phase="existing" class="phase-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)]">Atual</button>
+        </div>
+
+        <div class="flex items-center rounded-lg border border-[var(--border)] bg-[var(--card)]/95 backdrop-blur p-1 gap-1 shadow-sm">
+          <span class="text-xs text-[var(--muted-foreground)] px-1.5 hidden sm:inline">Paredes:</span>
+          <button data-wall="cutaway" class="wall-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Auto-corte</button>
+          <button data-wall="low" class="wall-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)]">Maquete</button>
+          <button data-wall="full" class="wall-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)]">Completas</button>
+        </div>
+
+        <div class="flex items-center rounded-lg border border-[var(--border)] bg-[var(--card)]/95 backdrop-blur p-1 gap-1 shadow-sm overflow-x-auto max-w-full" id="floor-bar">
+          <span class="text-xs text-[var(--muted-foreground)] px-1.5 hidden sm:inline shrink-0">Piso:</span>
+          <button data-floor="concrete" class="floor-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] shrink-0">Cimento Areia</button>
+          <button data-floor="greyconcrete" class="floor-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">Cimento Cinza</button>
+          <button data-floor="terrazzo" class="floor-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">Granilite</button>
+          <button data-floor="hydraulicGeo" class="floor-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">Ladrilho Geom.</button>
+          <button data-floor="hydraulic" class="floor-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">Xadrez Fosco</button>
+          <button data-floor="terracotta" class="floor-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">Terracota Clara</button>
+          <button data-floor="caquinho" class="floor-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">Caquinho Retrô</button>
+        </div>
+
+        <div class="flex items-center rounded-lg border border-[var(--border)] bg-[var(--card)]/95 backdrop-blur p-1 gap-1 shadow-sm overflow-x-auto max-w-full" id="top-bar">
+          <span class="text-xs text-[var(--muted-foreground)] px-1.5 hidden sm:inline shrink-0">Bancada:</span>
+          <button data-top="graniteLight" class="top-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] shrink-0">Branco Itaúnas</button>
+          <button data-top="sand" class="top-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">Concreto Areia</button>
+          <button data-top="graphite" class="top-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">Concreto Grafite</button>
+          <button data-top="inox" class="top-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">Inox Escovado</button>
+          <button data-top="wood" class="top-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">Madeira</button>
+        </div>
+
+        <button id="btn-furniture" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]/95 backdrop-blur text-xs font-medium shadow-sm flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-[var(--success)]" id="dot-furniture"></span>
+          Móveis
+        </button>
+
+        <button id="btn-labels" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]/95 backdrop-blur text-xs font-medium shadow-sm flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-[var(--success)]" id="dot-labels"></span>
+          Cotas
+        </button>
+
+        <button id="btn-panel-toggle" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]/95 backdrop-blur text-xs font-medium shadow-sm lg:hidden">
+          Ficha
+        </button>
+      </div>
+    </div>
+
+    <!-- Side Info Panel -->
+    <aside id="info-panel" class="hidden lg:flex flex-col w-72 shrink-0 border-l border-[var(--border)] bg-[var(--card)] overflow-y-auto z-20 absolute lg:static right-0 top-0 bottom-0 shadow-lg lg:shadow-none">
+      <div class="p-3 border-b border-[var(--border)] flex items-center justify-between">
+        <div>
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Ficha do Levantamento</h2>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Pé-direito: 3,00 m (confirmado)</p>
+        </div>
+        <button id="btn-panel-close" class="lg:hidden text-xs px-2 py-1 rounded border border-[var(--border)]">Fechar</button>
+      </div>
+
+      <div class="p-3 space-y-3 text-xs">
+        <!-- Area 1 -->
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-1.5 cursor-pointer hover:border-[var(--primary)] transition" onclick="setCamera('area1')">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[var(--foreground)]">1 · Cozinha</span>
+            <span class="font-mono text-[var(--muted-foreground)]">7,7 m²</span>
+          </div>
+          <div class="flex items-center justify-between text-[var(--muted-foreground)]">
+            <span>2,20 × 3,50 m</span>
+            <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--success)]">Confirmada</span>
+          </div>
+          <ul class="text-[var(--muted-foreground)] space-y-0.5 pt-1 border-t border-[var(--border)]">
+            <li>• Bancada granito + pia + janela 3 folhas</li>
+            <li>• Fogão 4 bocas + purificador IBBL</li>
+            <li>• Geladeira inox + despenseiro branco</li>
+            <li>• Azulejo floral + piso cerâmico ocre</li>
+          </ul>
+        </div>
+
+        <!-- Area 2 -->
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-1.5 cursor-pointer hover:border-[var(--primary)] transition" onclick="setCamera('area2')">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[var(--foreground)]">2 · Copa / Jantar</span>
+            <span class="font-mono text-[var(--muted-foreground)]">18,4 m²</span>
+          </div>
+          <div class="flex items-center justify-between text-[var(--muted-foreground)]">
+            <span>5,25 × 3,50 m</span>
+            <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--success)]">Confirmada</span>
+          </div>
+          <ul class="text-[var(--muted-foreground)] space-y-0.5 pt-1 border-t border-[var(--border)]">
+            <li>• Mesa madeira + cadeiras + banco</li>
+            <li>• Cantinho do café (parede direita)</li>
+            <li>• Arco p/ corredor + porta de correr</li>
+            <li>• Azulejo floral + 2 pendentes no teto</li>
+          </ul>
+        </div>
+
+        <!-- Area 3 -->
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-1.5 cursor-pointer hover:border-[var(--primary)] transition" onclick="setCamera('area3')">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[var(--foreground)]">3 · Sala de TV</span>
+            <span class="font-mono text-[var(--muted-foreground)]">23,0 m²</span>
+          </div>
+          <div class="flex items-center justify-between text-[var(--muted-foreground)]">
+            <span>3,80 × 6,05 m</span>
+            <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--success)]">Confirmada</span>
+          </div>
+          <ul class="text-[var(--muted-foreground)] space-y-0.5 pt-1 border-t border-[var(--border)]">
+            <li>• Parede de tijolinho aparente + arandela</li>
+            <li>• Sofá cinza 2,80 m na parede direita</li>
+            <li>• Painel escuro + rack + TV (parede norte)</li>
+            <li>• Piso taco geométrico (cubo 3D)</li>
+          </ul>
+        </div>
+
+        <!-- Demarcated Areas -->
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-1.5 cursor-pointer hover:border-[var(--primary)] transition" onclick="setCamera('novas')">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[var(--foreground)]">Áreas Demarcadas</span>
+            <span class="font-mono text-[var(--muted-foreground)]">29,5 m²</span>
+          </div>
+          <ul class="text-[var(--muted-foreground)] space-y-0.5 pt-1 border-t border-[var(--border)]">
+            <li>• 4 · Apoio sup.: <span class="font-mono text-[var(--foreground)]">1,75 × 1,10 m</span> (1,9 m²)</li>
+            <li>• 5 · Apoio inf.: <span class="font-mono text-[var(--foreground)]">2,95 × 1,90 m</span> (5,6 m²)</li>
+            <li>• 6 · Área frontal: <span class="font-mono text-[var(--foreground)]">5,50 × 4,00 m</span> (22,0 m²)</li>
+            <li>• Corredor: comp. <span class="font-mono text-[var(--foreground)]">2,73 m</span></li>
+          </ul>
+        </div>
+
+        <!-- Option 4 Summary (Active) -->
+        <div class="rounded-lg border border-[var(--primary)]/60 bg-[var(--background)] p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[var(--foreground)]">Op.4 · Vó + Industrial Claro</span>
+            <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--success)]">Ativa</span>
+          </div>
+          <ul class="text-[var(--muted-foreground)] space-y-0.5 pt-1 border-t border-[var(--border)]">
+            <li>• <strong>Memória mantida:</strong> azulejos 20×20 cm, taco cubo 3D (Sala + Hall), tijolinho aparente e mesa de madeira</li>
+            <li>• <strong>Marcenaria Verde Sálvia:</strong> cozinha, ilha e lavabo com tampos em <strong>Granito Branco Itaúnas</strong> + coifa inox</li>
+            <li>• <strong>Industrial leve:</strong> vigas metálicas, serralheria preta no Jardim de Inverno, estantes ferro/madeira e filamento quente</li>
+            <li>• <strong>7 opções de piso (barra inferior):</strong> <em>Cimento Areia</em>, <em>Cimento Cinza</em>, <em>Granilite</em>, <em>Ladrilho Geométrico</em>, <em>Xadrez Fosco</em>, <em>Terracota Clara</em> e <em>Caquinho Retrô</em></li>
+            <li>• <strong>Canto de Leitura preservado:</strong> poltrona Chesterfield marrom, poltrona retrô madeira/azul-marinho, tapete listrado P&amp;B, violão e baixo no tijolinho, quadros, luminária preta e cortina com luzinhas</li>
+            <li>• <strong>Lavabo no mesmo estilo (botão Lavabo):</strong> meia-parede azulejo 20×20 cm + roda-meio madeira, bancada sálvia/ferro, espelho LED + arandelas de filamento e prateleira metálica com plantinha</li>
+          </ul>
+        </div>
+
+        <!-- Option 3 Summary (Saved) -->
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[var(--foreground)]">Opção 3 · Vintage Afetivo</span>
+            <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">Salva</span>
+          </div>
+          <ul class="text-[var(--muted-foreground)] space-y-0.5 pt-1 border-t border-[var(--border)]">
+            <li>• <strong>Mantidos:</strong> azulejos florais 20×20 cm, taco cubo 3D (Sala + Hall) e parede de tijolinho</li>
+            <li>• <strong>Jardim de Inverno:</strong> porta de correr de vidro quadriculado à direita da Copa + deck, seixos, vasos e pergolado</li>
+            <li>• <strong>Cozinha Verde Sálvia:</strong> ilha com tampo madeira + cooktop/forno/coifa + 3 banquetas + prateleiras abertas</li>
+            <li>• <strong>Sala & Copa:</strong> mesa madeira original + cantinho café + rack madeira/palhinha + tapete sisal + lavabo</li>
+            <li>• <span class="text-amber-400 font-semibold">Estrutura:</span> núcleo central (Áreas 4/5/Hall) preservado; porta do jardim usa vão existente; vãos abertos exigem viga metálica/concreto (revestida em madeira) + escoramento</li>
+          </ul>
+        </div>
+
+        <!-- Option 2 Summary -->
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[var(--foreground)]">Opção 2 · Cozinha em U</span>
+            <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">Salva</span>
+          </div>
+          <ul class="text-[var(--muted-foreground)] space-y-0.5 pt-1 border-t border-[var(--border)]">
+            <li>• Cozinha em U com península <span class="font-mono text-[var(--foreground)]">1,00 × 1,78 m</span></li>
+            <li>• Nicho geladeira (REF.) prof. <span class="font-mono text-[var(--foreground)]">0,80 m</span></li>
+            <li>• Cooktop indução + forno embutido + coifa ilha</li>
+            <li>• Áreas 4, 5 e corredor preservados; vão amplo Copa → Sala</li>
+            <li>• Área 4 transformada em <strong>Lavabo</strong> (<span class="font-mono text-[var(--foreground)]">1,75 × 1,10 m</span>): bancada 80 cm + espelho LED + vaso + basculante</li>
+            <li>• Mesa 6 lugares (vertical) + TV na parede oeste + poltrona</li>
+          </ul>
+        </div>
+
+        <!-- Option 1 Summary (Saved) -->
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[var(--foreground)]">Opção 1 · Ilha (Salva)</span>
+            <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">Salva</span>
+          </div>
+          <ul class="text-[var(--muted-foreground)] space-y-0.5 pt-1 border-t border-[var(--border)]">
+            <li>• Conceito aberto total + ilha <span class="font-mono text-[var(--foreground)]">2,60 × 0,95 m</span></li>
+            <li>• Pia <span class="font-mono text-[var(--foreground)]">2,70 m</span> + geladeira na parede da Área 4</li>
+          </ul>
+        </div>
+
+        <!-- Total -->
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5">
+          <div class="flex items-center justify-between font-semibold">
+            <span>Área total mapeada (1 a 6)</span>
+            <span class="font-mono">78,6 m²</span>
+          </div>
+          <p class="text-[var(--muted-foreground)] mt-1 leading-relaxed">
+            Azulejo floral corrigido para peças reais de 20×20 cm (duplo quadro vertical com rosa ocre).
+          </p>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+<script>
+(() => {
+  // =========================================================================
+  // 1. SCENE CONFIG (Easy to modify on user requests!)
+  // =========================================================================
+  // Coordinate system (meters):
+  //   X: Left -> Right (Area 1: 0..2.20 | Wall: 2.20..2.35 | Area 2: 2.35..7.60)
+  //   Z: Top  -> Bottom (Area 1 & 2: 0..3.50 | Wall: 3.50..3.65 | Area 3: 3.65..8.85)
+  //   Y: Floor (0) -> Ceiling (2.80)
+  const CFG = {
+    ceilingH: 3.00,
+    wallT: 0.15,
+    a1W: 2.20,
+    a1D: 3.50,
+    a2W: 5.25,
+    a2D: 3.50,
+    hallW: 1.30,
+    hallD: 2.73,
+    a3W: 3.80,
+    a3D: 6.05,
+    // Demarcated areas (left-bottom)
+    a4W: 1.75, a4D: 1.10,
+    a5W: 2.95, a5D: 1.90,
+    a6W: 5.50, a6D: 4.00
+  };
+
+  // Derived bounds
+  const X1_0 = 0, X1_1 = CFG.a1W;
+  const X2_0 = X1_1 + CFG.wallT, X2_1 = X2_0 + CFG.a2W; // 2.35 .. 7.60
+  const Z12_0 = 0, Z12_1 = CFG.a2D; // 0 .. 3.50
+  const Z3_0 = Z12_1 + CFG.wallT, Z3_1 = Z3_0 + CFG.a3D; // 3.65 .. 9.70
+  const XH_0 = X2_0, XH_1 = XH_0 + CFG.hallW; // 2.35 .. 3.65
+  const X3_0 = XH_1 + CFG.wallT, X3_1 = X2_1; // 3.80 .. 7.60 (3.80 m)
+
+  // Demarcated areas bounds (aligned to X1_1 = 2.20 and XH_1 = 3.65)
+  const X4_0 = X1_1 - CFG.a4W, X4_1 = X1_1;             // 0.45 .. 2.20
+  const Z4_0 = Z3_0, Z4_1 = Z4_0 + CFG.a4D;             // 3.65 .. 4.75
+  const X5_0 = X1_1 - CFG.a5W, X5_1 = X1_1;             // -0.75 .. 2.20
+  const Z5_0 = Z4_1 + CFG.wallT, Z5_1 = Z5_0 + CFG.a5D; // 4.90 .. 6.80
+  const X6_1 = XH_1, X6_0 = X6_1 - CFG.a6W;             // -1.85 .. 3.65
+  const Z6_0 = Z5_1 + CFG.wallT, Z6_1 = Z6_0 + CFG.a6D; // 6.95 .. 10.95
+  const ZH_END = Z12_1 + CFG.hallD;                     // 3.50 + 2.73 = 6.23
+
+  // State
+  let wallMode = 'cutaway'; // 'cutaway' | 'low' | 'full'
+  let phaseMode = 'opt4'; // 'opt4' | 'opt3' | 'opt2' | 'proposed' | 'demo' | 'existing'
+  let opt4FloorMode = 'concrete'; // 'concrete' | 'greyconcrete' | 'terrazzo' | 'hydraulicGeo' | 'hydraulic' | 'terracotta' | 'caquinho'
+  let opt4TopMode = 'graniteLight'; // 'graniteLight' (Branco Itaúnas) | 'sand' | 'graphite' | 'inox' | 'wood'
+  let showFurniture = true;
+  let showLabels = true;
+  let activeCamName = 'overview';
+
+  // Camera state
+  const cam = {
+    yaw: 0.68,
+    pitch: 0.62,
+    dist: 17.5,
+    target: [2.8, 0.8, 5.4],
+    // Smooth interpolation targets
+    tYaw: 0.68,
+    tPitch: 0.62,
+    tDist: 17.5,
+    tTarget: [2.8, 0.8, 5.4]
+  };
+
+  const PRESETS = {
+    overview: { yaw: 0.68, pitch: 0.62, dist: 17.5, target: [2.8, 0.8, 5.4] },
+    top:      { yaw: 0.001, pitch: 1.54, dist: 19.5, target: [2.9, 0.0, 5.5] },
+    area1:    { yaw: 0.88, pitch: 0.50, dist: 5.4,  target: [1.1, 1.0, 1.8] },
+    area2:    { yaw: -0.68, pitch: 0.44, dist: 6.9, target: [5.0, 1.0, 1.8] },
+    area3:    { yaw: 0.42, pitch: 0.42, dist: 8.2,  target: [5.7, 1.0, 6.6] },
+    leitura:  { yaw: -0.78, pitch: 0.36, dist: 4.5, target: [6.3, 1.0, 8.6] },
+    lavabo:   { yaw: 1.02,  pitch: 0.52, dist: 3.1, target: [1.32, 1.05, 4.20] },
+    novas:    { yaw: -0.58, pitch: 0.56, dist: 11.8, target: [0.8, 0.8, 7.6] }
+  };
+
+  // =========================================================================
+  // 2. WEBGL SETUP & SHADERS
+  // =========================================================================
+  const glCanvas = document.getElementById('gl-canvas');
+  const ovCanvas = document.getElementById('overlay-canvas');
+  const ovCtx = ovCanvas.getContext('2d');
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false });
+
+  if (!gl) {
+    document.body.innerHTML = '<div class="p-6 text-sm">WebGL não suportado neste navegador.</div>';
+    return;
+  }
+
+  const VS_SRC = `
+    attribute vec3 aPos;
+    attribute vec3 aNorm;
+    attribute vec2 aUV;
+    uniform mat4 uMVP;
+    uniform mat4 uModel;
+    varying vec3 vNorm;
+    varying vec2 vUV;
+    varying vec3 vWorldPos;
+    void main() {
+      vec4 wp = uModel * vec4(aPos, 1.0);
+      vWorldPos = wp.xyz;
+      vNorm = normalize(mat3(uModel) * aNorm);
+      vUV = aUV;
+      gl_Position = uMVP * wp;
+    }
+  `;
+
+  const FS_SRC = `
+    precision mediump float;
+    varying vec3 vNorm;
+    varying vec2 vUV;
+    varying vec3 vWorldPos;
+    uniform sampler2D uTex;
+    uniform float uUseTex;
+    uniform vec4 uColor;
+    uniform float uEmissive;
+
+    void main() {
+      vec4 base = uColor;
+      if (uUseTex > 0.5) {
+        vec4 texC = texture2D(uTex, vUV);
+        base = vec4(texC.rgb * uColor.rgb, texC.a * uColor.a);
+      }
+
+      vec3 n = normalize(vNorm);
+      vec3 sunDir = normalize(vec3(0.45, 0.85, 0.35));
+      vec3 fillDir = normalize(vec3(-0.55, 0.45, -0.45));
+
+      float diff1 = max(dot(n, sunDir), 0.0);
+      float diff2 = max(dot(n, fillDir), 0.0);
+      float hemi = n.y * 0.5 + 0.5;
+
+      vec3 ambient = mix(vec3(0.50, 0.48, 0.45), vec3(0.68, 0.69, 0.70), hemi);
+      vec3 light = ambient + vec3(0.54, 0.52, 0.48) * diff1 + vec3(0.26, 0.27, 0.29) * diff2;
+
+      // Subtle height AO near floor
+      float ao = smoothstep(0.0, 0.18, vWorldPos.y) * 0.05 + 0.95;
+      vec3 col = clamp(mix(base.rgb * light * ao, base.rgb, uEmissive), 0.0, 1.0);
+      gl_FragColor = vec4(col, base.a);
+    }
+  `;
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(s));
+    }
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS_SRC));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS_SRC));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const loc = {
+    aPos: gl.getAttribLocation(prog, 'aPos'),
+    aNorm: gl.getAttribLocation(prog, 'aNorm'),
+    aUV: gl.getAttribLocation(prog, 'aUV'),
+    uMVP: gl.getUniformLocation(prog, 'uMVP'),
+    uModel: gl.getUniformLocation(prog, 'uModel'),
+    uTex: gl.getUniformLocation(prog, 'uTex'),
+    uUseTex: gl.getUniformLocation(prog, 'uUseTex'),
+    uColor: gl.getUniformLocation(prog, 'uColor'),
+    uEmissive: gl.getUniformLocation(prog, 'uEmissive')
+  };
+
+  // =========================================================================
+  // 3. PROCEDURAL TEXTURES (Real materials from the user's photos!)
+  // =========================================================================
+  function createTexture(drawFn, size = 256) {
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    drawFn(ctx, size);
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    return tex;
+  }
+
+  const TEX = {
+    // Authentic 20x20 cm vintage ceramic tile (2x2 tiles = 40x40 cm -> uvScale = 2.5)
+    // Each 20x20 cm tile has two vertical beaded-border panels: left with golden-ochre rose, right blank
+    floralTile: createTexture((ctx, s) => {
+      ctx.fillStyle = '#ecebe6';
+      ctx.fillRect(0, 0, s, s);
+
+      // Subtle hammered glaze variation
+      for (let i = 0; i < 900; i++) {
+        const rx = (i * 97) % s, ry = (i * 193) % s;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(180,178,170,0.12)';
+        ctx.beginPath();
+        ctx.arc(rx, ry, 4 + (i % 4), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const tile = s / 2; // 256px per 20x20cm tile
+      for (let ty = 0; ty < 2; ty++) {
+        for (let tx = 0; tx < 2; tx++) {
+          const ox = tx * tile, oy = ty * tile;
+
+          // Grout line around 20x20 cm tile
+          ctx.strokeStyle = '#aba9a2';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(ox + 1.5, oy + 1.5, tile - 3, tile - 3);
+
+          // Draw two vertical panels (left: rose, right: blank)
+          const padX = 12, padY = 12, gapX = 14;
+          const pw = (tile - padX * 2 - gapX) / 2;
+          const ph = tile - padY * 2;
+
+          for (let p = 0; p < 2; p++) {
+            const px = ox + padX + p * (pw + gapX);
+            const py = oy + padY;
+
+            // Beaded/chain-link rectangular border
+            ctx.strokeStyle = '#6c685e';
+            ctx.lineWidth = 2.2;
+            ctx.setLineDash([5, 3]);
+            ctx.beginPath();
+            ctx.roundRect(px, py, pw, ph, 6);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Left panel gets the golden-ochre rose bouquet
+            if (p === 0) {
+              const cx = px + pw / 2;
+              const cy = py + ph * 0.50;
+
+              // Olive/brown leaves & stems
+              ctx.fillStyle = '#7e6c52';
+              for (const [dx, dy, rx, ry, rot] of [
+                [-14, -26, 8, 4, -0.6], [12, -22, 7, 3.5, 0.5],
+                [-16, 18, 9, 4.5, 0.5], [14, 20, 8, 4, -0.5],
+                [0, -40, 5, 10, 0.1],   [0, 36, 5, 12, -0.1]
+              ]) {
+                ctx.save();
+                ctx.translate(cx + dx, cy + dy);
+                ctx.rotate(rot);
+                ctx.beginPath();
+                ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+
+              // Outer golden rose petals
+              ctx.fillStyle = '#d1a256';
+              for (let a = 0; a < 6; a++) {
+                const ang = (a / 6) * Math.PI * 2;
+                ctx.beginPath();
+                ctx.ellipse(cx + Math.cos(ang) * 11, cy + Math.sin(ang) * 11, 10, 8, ang, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              // Inner rose core & highlight
+              ctx.fillStyle = '#b98338';
+              ctx.beginPath();
+              ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = '#e8c98a';
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.arc(cx, cy, 6, 0.2, Math.PI * 1.6);
+              ctx.stroke();
+            }
+          }
+        }
+      }
+    }, 512),
+
+    // Ochre/mustard square ceramic floor tile (Area 1 & Area 2)
+    ochreFloor: createTexture((ctx, s) => {
+      ctx.fillStyle = '#b49c5d';
+      ctx.fillRect(0, 0, s, s);
+      const step = s / 4;
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          const v = ((x * 7 + y * 13) % 5) * 3 - 6;
+          ctx.fillStyle = `rgb(${180 + v}, ${156 + v}, ${93 + v})`;
+          ctx.fillRect(x * step + 2, y * step + 2, step - 4, step - 4);
+          ctx.strokeStyle = '#8b7745';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x * step + 1, y * step + 1, step - 2, step - 2);
+        }
+      }
+    }),
+
+    // 3D-cube geometric wood parquet floor (Area 3)
+    cubeParquet: createTexture((ctx, s) => {
+      ctx.fillStyle = '#5a381d';
+      ctx.fillRect(0, 0, s, s);
+      const r = 32;
+      const dx = r * Math.sqrt(3);
+      const dy = r * 1.5;
+      for (let row = -1; row < s / dy + 2; row++) {
+        for (let col = -1; col < s / dx + 2; col++) {
+          const cx = col * dx + (row % 2 === 0 ? 0 : dx / 2);
+          const cy = row * dy;
+          // Top diamond (light wood)
+          ctx.fillStyle = '#9c6c3b';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - r);
+          ctx.lineTo(cx + dx / 2, cy - r / 2);
+          ctx.lineTo(cx, cy);
+          ctx.lineTo(cx - dx / 2, cy - r / 2);
+          ctx.closePath(); ctx.fill();
+          // Left diamond (medium wood)
+          ctx.fillStyle = '#6f4522';
+          ctx.beginPath();
+          ctx.moveTo(cx - dx / 2, cy - r / 2);
+          ctx.lineTo(cx, cy);
+          ctx.lineTo(cx, cy + r);
+          ctx.lineTo(cx - dx / 2, cy + r / 2);
+          ctx.closePath(); ctx.fill();
+          // Right diamond (dark wood)
+          ctx.fillStyle = '#472a13';
+          ctx.beginPath();
+          ctx.moveTo(cx + dx / 2, cy - r / 2);
+          ctx.lineTo(cx, cy);
+          ctx.lineTo(cx, cy + r);
+          ctx.lineTo(cx + dx / 2, cy + r / 2);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+    }),
+
+    // Exposed brick wall (Area 3 right wall)
+    brick: createTexture((ctx, s) => {
+      ctx.fillStyle = '#735743';
+      ctx.fillRect(0, 0, s, s);
+      const rows = 8, cols = 4;
+      const bh = s / rows, bw = s / cols;
+      for (let r = 0; r < rows; r++) {
+        const off = (r % 2) * (bw / 2);
+        for (let c = -1; c <= cols; c++) {
+          const shade = ((r * 11 + c * 17) % 7) * 5 - 15;
+          ctx.fillStyle = `rgb(${156 + shade}, ${92 + Math.floor(shade * 0.6)}, ${56 + Math.floor(shade * 0.4)})`;
+          ctx.fillRect(c * bw + off + 2, r * bh + 2, bw - 4, bh - 4);
+        }
+      }
+    }),
+
+    // Wood grain (dining table, chairs, bench)
+    wood: createTexture((ctx, s) => {
+      ctx.fillStyle = '#7b4f2b';
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 64; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(45,24,10,0.12)' : 'rgba(210,160,105,0.08)';
+        ctx.fillRect(0, i * 4, s, 2);
+      }
+    }),
+
+    // Granite countertop
+    granite: createTexture((ctx, s) => {
+      ctx.fillStyle = '#4f4038';
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 900; i++) {
+        const x = (i * 73) % s, y = (i * 137) % s;
+        ctx.fillStyle = i % 3 === 0 ? '#706055' : (i % 3 === 1 ? '#362a24' : '#958579');
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }),
+
+    // White subway/square kitchen tile behind sink
+    whiteTile: createTexture((ctx, s) => {
+      ctx.fillStyle = '#f2f1ed';
+      ctx.fillRect(0, 0, s, s);
+      const step = s / 4;
+      ctx.strokeStyle = '#d4d2cb';
+      ctx.lineWidth = 2;
+      for (let y = 0; y < 4; y++)
+        for (let x = 0; x < 4; x++)
+          ctx.strokeRect(x * step + 1, y * step + 1, step - 2, step - 2);
+    }),
+
+    // Option 2: Large-format light porcelain floor (porcelanato claro 80x80 cm)
+    lightPorcelain: createTexture((ctx, s) => {
+      ctx.fillStyle = '#f4f3ef';
+      ctx.fillRect(0, 0, s, s);
+      ctx.strokeStyle = '#e0dfd9';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, s - 2, s - 2);
+      for (let i = 0; i < 180; i++) {
+        ctx.fillStyle = 'rgba(205,202,195,0.16)';
+        ctx.fillRect((i * 53) % s, (i * 97) % s, 14, 3);
+      }
+    }),
+
+    // Option 2: Light natural wood planks (piso vinílico / madeira clara Sala + Corredor)
+    lightWoodPlank: createTexture((ctx, s) => {
+      ctx.fillStyle = '#e3d5be';
+      ctx.fillRect(0, 0, s, s);
+      const cols = 4;
+      const pw = s / cols;
+      for (let c = 0; c < cols; c++) {
+        const v = (c % 2 === 0 ? 5 : -5);
+        ctx.fillStyle = `rgb(${227 + v}, ${213 + v}, ${190 + v})`;
+        ctx.fillRect(c * pw + 1, 0, pw - 2, s);
+        ctx.strokeStyle = '#c9b89c';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(c * pw, 0); ctx.lineTo(c * pw, s);
+        ctx.stroke();
+        const jy = ((c * 97) % (s - 40)) + 20;
+        ctx.beginPath();
+        ctx.moveTo(c * pw, jy); ctx.lineTo((c + 1) * pw, jy);
+        ctx.stroke();
+      }
+    }),
+
+    // Option 3: Vintage handcrafted warm cream/sand hydraulic tile (ladrilho hidráulico artesanal)
+    vintageTileFloor: createTexture((ctx, s) => {
+      ctx.fillStyle = '#dfd5c3';
+      ctx.fillRect(0, 0, s, s);
+      const step = s / 4;
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          const px = x * step, py = y * step;
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#e6decb' : '#dcd1bc';
+          ctx.fillRect(px + 1, py + 1, step - 2, step - 2);
+          ctx.strokeStyle = '#c6b9a2';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(px + 1, py + 1, step - 2, step - 2);
+          // Subtle vintage corner diamond motif
+          ctx.fillStyle = 'rgba(136, 146, 121, 0.30)';
+          ctx.beginPath();
+          ctx.moveTo(px + step / 2, py + step * 0.25);
+          ctx.lineTo(px + step * 0.75, py + step / 2);
+          ctx.lineTo(px + step / 2, py + step * 0.75);
+          ctx.lineTo(px + step * 0.25, py + step / 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }),
+
+    // Option 3: White garden pebbles (seixos do jardim de inverno)
+    pebbles: createTexture((ctx, s) => {
+      ctx.fillStyle = '#cfc9be';
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 420; i++) {
+        const px = (i * 67) % s, py = (i * 113) % s;
+        const r = 4 + (i % 5);
+        const shade = 215 + ((i * 19) % 35);
+        ctx.fillStyle = `rgb(${shade},${shade - 3},${shade - 8})`;
+        ctx.beginPath();
+        ctx.ellipse(px, py, r * 1.2, r * 0.85, (i % 6) * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }),
+
+    // Option 4A: Light warm burned concrete (cimento queimado claro fendi/areia, monolítico, fosco, industrial leve)
+    lightConcrete: createTexture((ctx, s) => {
+      ctx.fillStyle = '#ddd6ca';
+      ctx.fillRect(0, 0, s, s);
+      // Soft hand-troweled mineral clouds (no glossy porcelain grid!)
+      for (let i = 0; i < 480; i++) {
+        const px = (i * 89) % s, py = (i * 137) % s;
+        const r = 10 + (i % 24);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(182,172,156,0.13)' : 'rgba(244,239,230,0.16)';
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Subtle matte micro-grain
+      for (let i = 0; i < 600; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(120,114,104,0.06)' : 'rgba(255,252,245,0.07)';
+        ctx.fillRect((i * 53) % s, (i * 97) % s, 2, 2);
+      }
+    }),
+
+    // Option 4B: Retro Brazilian Granilite / Marmorite (clássico casa de vó + industrial)
+    retroTerrazzo: createTexture((ctx, s) => {
+      ctx.fillStyle = '#e5dfd2';
+      ctx.fillRect(0, 0, s, s);
+      const chips = ['#8f7356', '#b89463', '#6e7b68', '#8d8c86', '#f6f2e9', '#5a4a3a'];
+      for (let i = 0; i < 520; i++) {
+        const px = (i * 73 + (i % 7) * 19) % s;
+        const py = (i * 131 + (i % 5) * 23) % s;
+        const rw = 3 + (i % 7), rh = 2 + ((i * 3) % 6);
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate((i % 12) * 0.5);
+        ctx.fillStyle = chips[i % chips.length];
+        ctx.globalAlpha = 0.68;
+        ctx.beginPath();
+        ctx.moveTo(-rw, -rh * 0.5);
+        ctx.lineTo(rw * 0.6, -rh);
+        ctx.lineTo(rw, rh * 0.7);
+        ctx.lineTo(-rw * 0.5, rh);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1.0;
+      // Thin brass/zinc dilation joint (junta clássica de granilite!)
+      ctx.strokeStyle = 'rgba(150,136,110,0.38)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(1, 1, s - 2, s - 2);
+    }),
+
+    // Option 4C: Matte retro checkerboard hydraulic tile (ladrilho hidráulico fosco creme + fendi/oliva suave)
+    retroHydraulic: createTexture((ctx, s) => {
+      const step = s / 4;
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          const px = x * step, py = y * step;
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#eae2d2' : '#c8bfb0';
+          ctx.fillRect(px, py, step, step);
+          ctx.strokeStyle = '#b4aa9a';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(px + 1, py + 1, step - 2, step - 2);
+        }
+      }
+    }),
+
+    // Option 4D: Geometric vintage hydraulic tile (estrela/losango em creme, verde sálvia e ocre)
+    hydraulicGeo: createTexture((ctx, s) => {
+      const step = s / 2;
+      for (let y = 0; y < 2; y++) {
+        for (let x = 0; x < 2; x++) {
+          const px = x * step, py = y * step;
+          const cx = px + step / 2, cy = py + step / 2;
+          ctx.fillStyle = '#ece5d6';
+          ctx.fillRect(px, py, step, step);
+          // Outer sage diamond
+          ctx.fillStyle = '#8fa08c';
+          ctx.beginPath();
+          ctx.moveTo(cx, py + 10); ctx.lineTo(px + step - 10, cy);
+          ctx.lineTo(cx, py + step - 10); ctx.lineTo(px + 10, cy);
+          ctx.closePath(); ctx.fill();
+          // Inner cream square
+          ctx.fillStyle = '#f2ece0';
+          ctx.fillRect(cx - 24, cy - 24, 48, 48);
+          // Warm ochre center rosette
+          ctx.fillStyle = '#c5955a';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+          ctx.fill();
+          // Corner quarter-motifs
+          ctx.fillStyle = '#6f7e6c';
+          for (const [kx, ky] of [[px, py], [px + step, py], [px, py + step], [px + step, py + step]]) {
+            ctx.beginPath();
+            ctx.arc(kx, ky, 14, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.strokeStyle = '#bdb3a0';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px + 1, py + 1, step - 2, step - 2);
+        }
+      }
+    }),
+
+    // Option 4E: Soft handcrafted light terracotta ceramic (terracota clara artesanal)
+    terracottaLight: createTexture((ctx, s) => {
+      ctx.fillStyle = '#d39f7e';
+      ctx.fillRect(0, 0, s, s);
+      const step = s / 4;
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          const v = ((x * 11 + y * 7) % 5) * 4 - 8;
+          ctx.fillStyle = `rgb(${214 + v}, ${160 + v}, ${126 + Math.floor(v * 0.8)})`;
+          ctx.fillRect(x * step + 2, y * step + 2, step - 4, step - 4);
+          ctx.strokeStyle = '#c7b8a3';
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(x * step + 1, y * step + 1, step - 2, step - 2);
+        }
+      }
+    }),
+
+    // Option 4F: Retro Brazilian ceramic shards (piso de caquinho claro afetivo)
+    caquinhoRetro: createTexture((ctx, s) => {
+      ctx.fillStyle = '#d8d0c2'; // light mortar bed
+      ctx.fillRect(0, 0, s, s);
+      const pal = ['#e5d5bc', '#d49d76', '#c8b290', '#9ea994', '#dfcfb6', '#c58e66'];
+      const grid = 6, cell = s / grid;
+      for (let gy = 0; gy < grid; gy++) {
+        for (let gx = 0; gx < grid; gx++) {
+          const cx = (gx + 0.5) * cell, cy = (gy + 0.5) * cell;
+          const idx = (gx * 5 + gy * 7) % pal.length;
+          ctx.fillStyle = pal[idx];
+          ctx.beginPath();
+          const pts = 5;
+          for (let k = 0; k < pts; k++) {
+            const ang = (k / pts) * Math.PI * 2 + (idx * 0.4);
+            const rad = cell * (0.36 + ((k + gx + gy) % 3) * 0.05);
+            const vx = cx + Math.cos(ang) * rad;
+            const vy = cy + Math.sin(ang) * rad;
+            if (k === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }),
+
+    // Option 4G: Light pearl-grey satin burned concrete (cimento queimado cinza claro luminoso)
+    lightGreyConcrete: createTexture((ctx, s) => {
+      ctx.fillStyle = '#cfd1d0';
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 480; i++) {
+        const px = (i * 83) % s, py = (i * 149) % s;
+        const r = 10 + (i % 24);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(168,172,174,0.14)' : 'rgba(235,237,238,0.18)';
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }),
+
+    // Option 4: Countertop textures (Concreto Areia quente, Concreto Grafite, Granito Claro Fosco, Inox Escovado)
+    moldedSand: createTexture((ctx, s) => {
+      ctx.fillStyle = '#e7dfd1';
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 380; i++) {
+        const px = (i * 79) % s, py = (i * 139) % s;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(205,193,174,0.16)' : 'rgba(250,246,238,0.20)';
+        ctx.beginPath(); ctx.arc(px, py, 8 + (i % 16), 0, Math.PI * 2); ctx.fill();
+      }
+    }),
+    moldedGraphite: createTexture((ctx, s) => {
+      ctx.fillStyle = '#585b5e';
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 400; i++) {
+        const px = (i * 73) % s, py = (i * 131) % s;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(65,68,72,0.18)' : 'rgba(122,126,130,0.14)';
+        ctx.beginPath(); ctx.arc(px, py, 8 + (i % 16), 0, Math.PI * 2); ctx.fill();
+      }
+    }),
+    graniteLight: createTexture((ctx, s) => {
+      // Authentic Granito Branco Itaúnas: bright creamy off-white base with delicate fine grey/taupe/quartz mineral grain
+      ctx.fillStyle = '#ece8df';
+      ctx.fillRect(0, 0, s, s);
+      // Soft cloudy quartz movement
+      for (let i = 0; i < 160; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(218,212,202,0.22)' : 'rgba(255,253,248,0.28)';
+        ctx.beginPath();
+        ctx.ellipse((i * 89) % s, (i * 149) % s, 18 + (i % 20), 6 + (i % 8), (i % 4) * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Fine Itaúnas mineral flecks (warm taupe & soft grey)
+      for (let i = 0; i < 1200; i++) {
+        ctx.fillStyle = i % 4 === 0 ? 'rgba(128,118,108,0.34)' : (i % 4 === 1 ? 'rgba(176,168,158,0.38)' : (i % 4 === 2 ? 'rgba(92,86,80,0.22)' : 'rgba(255,254,250,0.5)'));
+        ctx.fillRect((i * 73 + (i % 7) * 5) % s, (i * 137 + (i % 5) * 3) % s, 1.8, 1.8);
+      }
+    }),
+    brushedInox: createTexture((ctx, s) => {
+      ctx.fillStyle = '#c8cccf';
+      ctx.fillRect(0, 0, s, s);
+      for (let y = 0; y < s; y += 2) {
+        ctx.fillStyle = y % 4 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(110,115,120,0.10)';
+        ctx.fillRect(0, y, s, 1);
+      }
+    }),
+
+    // User's original black-and-white striped cotton rug (Canto de Leitura)
+    stripedRug: createTexture((ctx, s) => {
+      ctx.fillStyle = '#ece9e1';
+      ctx.fillRect(0, 0, s, s);
+      const stripes = 12;
+      const sh = s / stripes;
+      ctx.fillStyle = '#1f2124';
+      for (let i = 0; i < stripes; i++) {
+        ctx.fillRect(0, i * sh + sh * 0.35, s, sh * 0.28);
+      }
+    })
+  };
+
+  // =========================================================================
+  // 4. MATRIX MATH
+  // =========================================================================
+  function mat4Identity() {
+    return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+  }
+  function mat4Perspective(fovy, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovy / 2);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, (2 * far * near) * nf, 0
+    ]);
+  }
+  function mat4LookAt(eye, center, up) {
+    let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+    let zl = Math.hypot(zx, zy, zz) || 1;
+    zx /= zl; zy /= zl; zz /= zl;
+    let xx = up[1] * zz - up[2] * zy;
+    let xy = up[2] * zx - up[0] * zz;
+    let xz = up[0] * zy - up[1] * zx;
+    let xl = Math.hypot(xx, xy, xz) || 1;
+    xx /= xl; xy /= xl; xz /= xl;
+    let yx = zy * xz - zz * xy;
+    let yy = zz * xx - zx * xz;
+    let yz = zx * xy - zy * xx;
+    return new Float32Array([
+      xx, yx, zx, 0,
+      xy, yy, zy, 0,
+      xz, yz, zz, 0,
+      -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+      -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+      -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+      1
+    ]);
+  }
+  function mat4Mul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        out[c * 4 + r] =
+          a[0 * 4 + r] * b[c * 4 + 0] +
+          a[1 * 4 + r] * b[c * 4 + 1] +
+          a[2 * 4 + r] * b[c * 4 + 2] +
+          a[3 * 4 + r] * b[c * 4 + 3];
+      }
+    }
+    return out;
+  }
+  function projectPoint(p, mvp, w, h) {
+    const x = mvp[0]*p[0] + mvp[4]*p[1] + mvp[8]*p[2] + mvp[12];
+    const y = mvp[1]*p[0] + mvp[5]*p[1] + mvp[9]*p[2] + mvp[13];
+    const z = mvp[2]*p[0] + mvp[6]*p[1] + mvp[10]*p[2] + mvp[14];
+    const cw = mvp[3]*p[0] + mvp[7]*p[1] + mvp[11]*p[2] + mvp[15];
+    if (cw <= 0.01) return null;
+    return [
+      (x / cw * 0.5 + 0.5) * w,
+      (-y / cw * 0.5 + 0.5) * h,
+      z / cw
+    ];
+  }
+
+  // =========================================================================
+  // 5. GEOMETRY BUILDER
+  // =========================================================================
+  // Store meshes in groups so we can toggle walls/furniture cleanly
+  const meshes = [];
+
+  function makeBoxMesh(x, y, z, w, h, d, opts = {}) {
+    const x0 = x, x1 = x + w;
+    const y0 = y, y1 = y + h;
+    const z0 = z, z1 = z + d;
+    const us = opts.uvScale || 1.0;
+
+    // 6 faces: [verts(4x3), norm(3), uv(4x2)]
+    const faces = [
+      // +Y top
+      { v: [[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0]], n:[0,1,0], uv:[[0,0],[w*us,0],[w*us,d*us],[0,d*us]] },
+      // -Y bottom
+      { v: [[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]], n:[0,-1,0], uv:[[0,0],[w*us,0],[w*us,d*us],[0,d*us]] },
+      // +Z front (south)
+      { v: [[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]], n:[0,0,1], uv:[[0,0],[w*us,0],[w*us,h*us],[0,h*us]] },
+      // -Z back (north)
+      { v: [[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0]], n:[0,0,-1], uv:[[0,0],[w*us,0],[w*us,h*us],[0,h*us]] },
+      // +X right (east)
+      { v: [[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1]], n:[1,0,0], uv:[[0,0],[d*us,0],[d*us,h*us],[0,h*us]] },
+      // -X left (west)
+      { v: [[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]], n:[-1,0,0], uv:[[0,0],[d*us,0],[d*us,h*us],[0,h*us]] }
+    ];
+
+    const pos = [], norm = [], uv = [];
+    for (const f of faces) {
+      const idx = [0, 1, 2, 0, 2, 3];
+      for (const i of idx) {
+        pos.push(...f.v[i]);
+        norm.push(...f.n);
+        uv.push(...f.uv[i]);
+      }
+    }
+
+    const posBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+
+    const normBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norm), gl.STATIC_DRAW);
+
+    const uvBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uv), gl.STATIC_DRAW);
+
+    meshes.push({
+      posBuf, normBuf, uvBuf,
+      count: pos.length / 3,
+      color: opts.color || [1, 1, 1, 1],
+      tex: opts.tex || null,
+      emissive: opts.emissive || 0,
+      group: opts.group || 'base',   // 'base' | 'wall' | 'furniture'
+      phase: opts.phase || 'keep',   // 'keep' | 'demo' | 'new' | 'existingOnly' | 'opt2' | 'opt3' | 'opt4'
+      floorVariant: opts.floorVariant || null,
+      topVariant: opts.topVariant || null,
+      hideInOpt2: !!opts.hideInOpt2,
+      hideInOpt3: !!opts.hideInOpt3,
+      hideInOpt4: !!opts.hideInOpt4,
+      wallSide: opts.wallSide || null, // 'N' | 'S' | 'E' | 'W' | 'INT'
+      isUpper: !!opts.isUpper,        // lintels/upper wall segments hidden in low/cutaway
+      yBase: y,
+      height: h
+    });
+  }
+
+  // Helper: add a wall along X (from x0 to x1, thickness t at z0..z0+t) with optional openings
+  // openings: [{ from, to, sillY, topY }]
+  function addWallX(x0, x1, z0, t, h, opts = {}, openings = []) {
+    const sorted = [...openings].sort((a, b) => a.from - b.from);
+    let cur = x0;
+    for (const op of sorted) {
+      if (op.from > cur) {
+        makeBoxMesh(cur, 0, z0, op.from - cur, h, t, { ...opts, group: 'wall' });
+      }
+      if (op.sillY > 0.01) {
+        makeBoxMesh(op.from, 0, z0, op.to - op.from, op.sillY, t, { ...opts, group: 'wall' });
+      }
+      if (op.topY < h - 0.01) {
+        makeBoxMesh(op.from, op.topY, z0, op.to - op.from, h - op.topY, t, { ...opts, group: 'wall', isUpper: true });
+      }
+      cur = op.to;
+    }
+    if (cur < x1) {
+      makeBoxMesh(cur, 0, z0, x1 - cur, h, t, { ...opts, group: 'wall' });
+    }
+  }
+
+  // Helper: add a wall along Z (from z0 to z1, thickness t at x0..x0+t) with optional openings
+  function addWallZ(z0, z1, x0, t, h, opts = {}, openings = []) {
+    const sorted = [...openings].sort((a, b) => a.from - b.from);
+    let cur = z0;
+    for (const op of sorted) {
+      if (op.from > cur) {
+        makeBoxMesh(x0, 0, cur, t, h, op.from - cur, { ...opts, group: 'wall' });
+      }
+      if (op.sillY > 0.01) {
+        makeBoxMesh(x0, 0, op.from, t, op.sillY, op.to - op.from, { ...opts, group: 'wall' });
+      }
+      if (op.topY < h - 0.01) {
+        makeBoxMesh(x0, op.topY, op.from, t, h - op.topY, op.to - op.from, { ...opts, group: 'wall', isUpper: true });
+      }
+      cur = op.to;
+    }
+    if (cur < z1) {
+      makeBoxMesh(x0, 0, cur, t, h, z1 - cur, { ...opts, group: 'wall' });
+    }
+  }
+
+  // =========================================================================
+  // 6. BUILD THE 3 AREAS (AS-BUILT FROM PLAN + PHOTOS)
+  // =========================================================================
+  const H = CFG.ceilingH;
+  const T = CFG.wallT;
+
+  // --- GROUND SLAB / BASE ---
+  makeBoxMesh(X6_0 - 0.6, -0.18, -0.6, (X2_1 - X6_0) + 1.2, 0.16, Z6_1 + 1.2, { color: [0.22, 0.23, 0.25, 1], group: 'base' });
+
+  // --- FLOORS ---
+  // Area 1 (Cozinha): Ochre ceramic tile
+  makeBoxMesh(X1_0, -0.02, Z12_0, CFG.a1W + T, 0.02, CFG.a1D, { tex: TEX.ochreFloor, uvScale: 0.9, group: 'base' });
+  // Area 2 (Copa): Ochre ceramic tile
+  makeBoxMesh(X2_0, -0.02, Z12_0, CFG.a2W, 0.02, CFG.a2D, { tex: TEX.ochreFloor, uvScale: 0.9, group: 'base' });
+  // Hallway (Corredor between Area 2 & Area 3, length 2,73 m)
+  makeBoxMesh(XH_0, -0.02, Z12_1, CFG.hallW + T, 0.02, CFG.hallD + T, { tex: TEX.ochreFloor, uvScale: 0.9, color: [0.88, 0.86, 0.82, 1], group: 'base' });
+  // Area 3 (Sala TV): 3D-cube wood parquet
+  makeBoxMesh(X3_0, -0.02, Z3_0, CFG.a3W, 0.02, CFG.a3D, { tex: TEX.cubeParquet, uvScale: 0.75, group: 'base' });
+  // Bottom strip below Area 3 (varanda / recuo alinhado com Área 6)
+  makeBoxMesh(X3_0, -0.02, Z3_1 + T, CFG.a3W, 0.02, Z6_1 - (Z3_1 + T), { color: [0.76, 0.75, 0.72, 1], group: 'base' });
+
+  // Demarcated Areas Floors (Areas 4, 5, 6 + lateral exterior corridor)
+  makeBoxMesh(X4_0, -0.02, Z4_0, CFG.a4W + T, 0.02, CFG.a4D + T, { color: [0.84, 0.82, 0.78, 1], group: 'base' }); // Area 4
+  makeBoxMesh(X5_0, -0.02, Z5_0, CFG.a5W + T, 0.02, CFG.a5D, { color: [0.82, 0.81, 0.78, 1], group: 'base' }); // Area 5
+  makeBoxMesh(X6_0, -0.02, Z6_0, CFG.a6W, 0.02, CFG.a6D, { color: [0.74, 0.74, 0.72, 1], group: 'base' }); // Area 6
+  // Continuous floor patches under demolished walls (no dark seams in open concept)
+  makeBoxMesh(X4_0, -0.02, Z12_1, (X2_1 - X4_0), 0.02, T, { tex: TEX.ochreFloor, uvScale: 0.9, group: 'base' });
+  makeBoxMesh(XH_1, -0.02, Z3_0, T, 0.02, CFG.hallD, { tex: TEX.cubeParquet, uvScale: 0.75, group: 'base' });
+  // Lateral passage left of Area 1/4/5
+  makeBoxMesh(X6_0, -0.03, Z12_0, Math.abs(X6_0), 0.02, Z6_0, { color: [0.64, 0.65, 0.64, 1], group: 'base' });
+
+  // --- WALLS ---
+  // 1. North wall (Z = -T..0) across Area 1 & Area 2 (20x20 cm floral tile -> uvScale = 2.5)
+  addWallX(-T, X1_1, -T, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'N' }, [
+    { from: 0.05, to: 0.85, sillY: 0, topY: 2.12 }
+  ]);
+  addWallX(X1_1, X2_1 + T, -T, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'N' }, [
+    { from: 2.45, to: 3.35, sillY: 0, topY: 2.15 },
+    { from: 4.65, to: 6.50, sillY: 0, topY: 2.45 }
+  ]);
+  // Sliding louvered door + transom in Area 2 north wall (Photo 6) -> replaced by glass sliding door to Winter Garden in Opt 3 & Opt 4
+  makeBoxMesh(4.65, 0, -T + 0.04, 0.95, 2.08, 0.05, { color: [0.76, 0.78, 0.76, 1], group: 'wall', wallSide: 'N', hideInOpt3: true });
+  makeBoxMesh(4.65, 2.10, -T + 0.04, 1.85, 0.35, 0.05, { color: [0.58, 0.62, 0.65, 1], group: 'wall', wallSide: 'N', isUpper: true, hideInOpt3: true });
+
+  // 2. West wall of Area 1 (X = -T..0) with 3-panel window above sink
+  addWallZ(0, Z12_1 + T, -T, T, H, { tex: TEX.whiteTile, uvScale: 1.0, wallSide: 'W' }, [
+    { from: 0.95, to: 2.75, sillY: 1.15, topY: 2.15 }
+  ]);
+  makeBoxMesh(-T + 0.05, 1.15, 0.95, 0.05, 1.00, 1.80, { color: [0.72, 0.80, 0.84, 0.85], group: 'wall', wallSide: 'W' });
+
+  // 3. Dividing wall between Area 1 & Area 2 (X = 2.20..2.35) -> DEMOLISHED (red)
+  addWallZ(0, Z12_1 + T, X1_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'INT', phase: 'demo' }, [
+    { from: 2.05, to: 2.90, sillY: 0, topY: 2.12 }
+  ]);
+  makeBoxMesh(X2_0 + 0.02, 0, 2.05, 0.80, 2.10, 0.04, { color: [0.16, 0.12, 0.10, 1], group: 'wall', wallSide: 'INT', phase: 'demo' });
+
+  // 4. South wall of Area 1 (Z = 3.50..3.65): keep stub X = 0..0.45, DEMOLISH X = 0.45..2.35 (red)
+  addWallX(-T, X4_0, Z12_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'INT' });
+  addWallX(X4_0, X1_1 + T, Z12_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'INT', phase: 'demo' });
+
+  // 5. Dividing wall between Area 2 & Area 3 (Z = 3.50..3.65) -> DEMOLISHED (red)
+  addWallX(X2_0, X2_1, Z12_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'INT', phase: 'demo' }, [
+    { from: 2.35, to: 3.65, sillY: 0, topY: 2.20 }
+  ]);
+  makeBoxMesh(X3_0, 0, Z3_0, CFG.a3W, H, 0.02, { color: [0.89, 0.87, 0.83, 1], group: 'wall', wallSide: 'INT', phase: 'demo' });
+  makeBoxMesh(X3_0 + 1.05, 0.02, Z3_0 + 0.02, 2.20, 2.72, 0.04, { color: [0.15, 0.14, 0.13, 1], group: 'wall', wallSide: 'INT', phase: 'demo' });
+
+  // 6. East wall (X = 7.60..7.75) — Area 2 (20x20 floral tile) + Area 3 (exposed brick!) + bottom strip
+  addWallZ(0, Z12_1 + T, X2_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'E' });
+  addWallZ(Z3_0, Z3_1 + T, X2_1, T, H, { tex: TEX.brick, uvScale: 0.85, wallSide: 'E' });
+  addWallZ(Z3_1 + T, Z6_1 + T, X2_1, T, H, { color: [0.88, 0.87, 0.84, 1], wallSide: 'E' });
+
+  // 7. Hallway west wall (X = 2.20..2.35, Z = 3.65..6.95) -> DEMOLISHED (red)
+  //    Horizontal end wall at Z = 6.23 (2,73 m) -> KEPT
+  addWallZ(Z3_0, Z5_1 + T, X1_1, T, H, { color: [0.86, 0.84, 0.80, 1], wallSide: 'INT', phase: 'demo' });
+  addWallX(XH_0, XH_1, ZH_END, T, H, { color: [0.86, 0.84, 0.80, 1], wallSide: 'INT' }, [
+    { from: XH_0 + 0.22, to: XH_1 - 0.22, sillY: 0, topY: 2.12 }
+  ]);
+
+  // 8. Area 3 west wall (X = 3.65..3.80):
+  //    Upper segment (Z = 3.65..6.23) + door -> DEMOLISHED (red)
+  //    Lower segment (Z = 6.23..10.95) -> KEPT
+  addWallZ(Z3_0, ZH_END, XH_1, T, H, { color: [0.90, 0.89, 0.86, 1], wallSide: 'INT', phase: 'demo' }, [
+    { from: 3.80, to: 4.68, sillY: 0, topY: 2.12 }
+  ]);
+  makeBoxMesh(X3_0 + 0.03, 0, 3.80, 0.82, 2.10, 0.04, { color: [0.16, 0.13, 0.11, 1], group: 'wall', wallSide: 'INT', phase: 'demo' });
+  addWallZ(ZH_END, Z6_1 + T, XH_1, T, H, { color: [0.90, 0.89, 0.86, 1], wallSide: 'INT' });
+
+  // 9. Area 3 south wall (Z = 9.70..9.85) with wide window opening
+  addWallX(X3_0 - T, X3_1 + T, Z3_1, T, H, { color: [0.90, 0.89, 0.86, 1], wallSide: 'S' }, [
+    { from: X3_0 + 0.55, to: X3_1 - 0.55, sillY: 0.90, topY: 2.20 }
+  ]);
+  makeBoxMesh(X3_0 + 0.55, 0.90, Z3_1 + 0.05, CFG.a3W - 1.10, 1.30, 0.04, { color: [0.70, 0.78, 0.82, 0.8], group: 'wall', wallSide: 'S' });
+
+  // 10. DEMARCATED AREAS WALLS (Areas 4, 5 & 6)
+  // Area 4 (1,75 x 1,10 m): West wall (X = 0.30..0.45) KEPT;
+  // South wall (Z = 4.75..4.90): keep left part X = -0.90..0.45, DEMOLISH X = 0.45..2.35 (red)
+  addWallZ(Z4_0, Z4_1 + T, X4_0 - T, T, H, { color: [0.88, 0.87, 0.84, 1], wallSide: 'W' });
+  addWallX(X5_0 - T, X4_0, Z4_1, T, H, { color: [0.88, 0.87, 0.84, 1], wallSide: 'INT' });
+  addWallX(X4_0, X4_1 + T, Z4_1, T, H, { color: [0.88, 0.87, 0.84, 1], wallSide: 'INT', phase: 'demo' });
+
+  // NEW WALL TO BUILD (green): vertical continuation of Area 4 west wall (X = 0.30..0.45) from Z = 4.90 to Z = 6.95
+  addWallZ(Z5_0, Z5_1 + T, X4_0 - T, T, H, { color: [0.91, 0.90, 0.87, 1], wallSide: 'INT', phase: 'new' });
+
+  // Area 5 (2,95 x 1,90 m): West wall (X = -0.90..-0.75) with window + South wall (Z = 6.80..6.95)
+  addWallZ(Z5_0, Z5_1 + T, X5_0 - T, T, H, { color: [0.88, 0.87, 0.84, 1], wallSide: 'W' }, [
+    { from: Z5_0 + 0.35, to: Z5_1 - 0.35, sillY: 1.00, topY: 2.15 }
+  ]);
+  makeBoxMesh(X5_0 - T + 0.05, 1.00, Z5_0 + 0.35, 0.05, 1.15, CFG.a5D - 0.70, { color: [0.70, 0.78, 0.82, 0.85], group: 'wall', wallSide: 'W' });
+  addWallX(X6_0 - T, X5_1 + T, Z5_1, T, H, { color: [0.88, 0.87, 0.84, 1], wallSide: 'INT' });
+
+  // Area 6 (5,50 x 4,00 m): West exterior wall (X = -2.00..-1.85) & South front line
+  addWallZ(Z6_0, Z6_1 + T, X6_0 - T, T, H, { color: [0.84, 0.83, 0.80, 1], wallSide: 'W' });
+  // Low front curb/mureta along south boundary (Z = 10.95) so Area 6 & front stay open/visible
+  makeBoxMesh(X6_0 - T, 0, Z6_1, (X3_1 + T) - (X6_0 - T), 0.20, T, { color: [0.70, 0.70, 0.68, 1], group: 'base' });
+
+  // =========================================================================
+  // 7. FURNITURE & FIXTURES (AS-BUILT)
+  // =========================================================================
+
+  // --- AREA 1: COZINHA (EXISTING SINK COUNTER) ---
+  // Existing sink counter along West wall (X = 0..0.60, Z = 0.95..2.85) -> existingOnly
+  makeBoxMesh(0.02, 0.00, 0.95, 0.56, 0.14, 1.90, { tex: TEX.whiteTile, uvScale: 1.4, group: 'furniture', phase: 'existingOnly' });
+  makeBoxMesh(0.02, 0.14, 0.95, 0.57, 0.70, 1.90, { color: [0.95, 0.95, 0.94, 1], group: 'furniture', phase: 'existingOnly' });
+  makeBoxMesh(0.00, 0.84, 0.92, 0.62, 0.06, 1.96, { tex: TEX.granite, uvScale: 1.5, group: 'furniture', phase: 'existingOnly' });
+  makeBoxMesh(0.12, 0.895, 1.68, 0.36, 0.015, 0.54, { color: [0.68, 0.71, 0.73, 1], group: 'furniture', phase: 'existingOnly' });
+  makeBoxMesh(0.06, 0.90, 1.93, 0.04, 0.32, 0.04, { color: [0.15, 0.15, 0.16, 1], group: 'furniture', phase: 'existingOnly' });
+  makeBoxMesh(0.14, 0.90, 1.05, 0.32, 0.24, 0.44, { color: [0.18, 0.18, 0.19, 1], group: 'furniture', phase: 'existingOnly' });
+
+  // =========================================================================
+  // NEW PROPOSED KITCHEN OBJECTS (REAL SCALE — phase: 'new')
+  // =========================================================================
+
+  // 1) GREEN: Nova Bancada da Pia (2,70 m x 0,65 m x 0,90 m) along West wall (X = 0..0.65, Z = 0.78..3.48)
+  makeBoxMesh(0.00, 0.00, 0.78, 0.56, 0.14, 2.70, { color: [0.22, 0.22, 0.23, 1], group: 'furniture', phase: 'new' }); // recessed toe-kick
+  makeBoxMesh(0.00, 0.14, 0.78, 0.62, 0.72, 2.70, { color: [0.92, 0.91, 0.89, 1], group: 'furniture', phase: 'new' }); // cabinet body
+  // Subtle cabinet door divider lines on front face (+X)
+  for (const dz of [1.45, 2.12, 2.80]) {
+    makeBoxMesh(0.618, 0.15, dz, 0.008, 0.70, 0.012, { color: [0.72, 0.71, 0.69, 1], group: 'furniture', phase: 'new' });
+  }
+  // Stone countertop (granito escuro/preto São Gabriel, 0,65 m depth, 0,04 m thick)
+  makeBoxMesh(0.00, 0.86, 0.76, 0.65, 0.04, 2.74, { tex: TEX.granite, uvScale: 1.5, group: 'furniture', phase: 'new' });
+  // Stainless steel sink basin (56 x 40 cm) centered under window
+  makeBoxMesh(0.12, 0.895, 1.62, 0.40, 0.014, 0.56, { color: [0.74, 0.77, 0.79, 1], group: 'furniture', phase: 'new' });
+  // Modern matte-black gourmet faucet (36 cm high)
+  makeBoxMesh(0.05, 0.90, 1.88, 0.035, 0.36, 0.035, { color: [0.13, 0.13, 0.14, 1], group: 'furniture', phase: 'new' });
+  makeBoxMesh(0.05, 1.24, 1.88, 0.18, 0.03, 0.035, { color: [0.13, 0.13, 0.14, 1], group: 'furniture', phase: 'new' });
+
+  // 2) BLUE: Nova Ilha Gourmet (2,60 m x 0,95 m x 0,90 m) — aisle = 1,05 m from sink counter
+  //    X = 1.70..2.65 | Z = 0.90..3.50
+  const islX = 1.70, islZ = 0.90, islW = 0.95, islL = 2.60;
+  // Recessed base/rodapé
+  makeBoxMesh(islX + 0.05, 0.00, islZ + 0.04, islW - 0.10, 0.14, islL - 0.08, { color: [0.20, 0.20, 0.22, 1], group: 'furniture', phase: 'new' });
+  // Cabinet body (modern warm wood/off-white cabinetry)
+  makeBoxMesh(islX + 0.02, 0.14, islZ + 0.02, islW - 0.04, 0.72, islL - 0.04, { color: [0.89, 0.88, 0.85, 1], group: 'furniture', phase: 'new' });
+  // Stone countertop (0,95 x 2,60 m, 0,04 m thick)
+  makeBoxMesh(islX, 0.86, islZ, islW, 0.04, islL, { tex: TEX.granite, uvScale: 1.5, group: 'furniture', phase: 'new' });
+
+  // 2a) Cooktop de Indução 4 bocas (60 x 52 cm) embutido no tampo da ilha (Z = 1.90..2.50)
+  const ckX = islX + 0.14, ckZ = 1.90, ckW = 0.52, ckL = 0.60;
+  makeBoxMesh(ckX, 0.90, ckZ, ckW, 0.012, ckL, { color: [0.06, 0.06, 0.07, 1], group: 'furniture', phase: 'new' });
+  // 4 induction heating zone markers
+  for (const [ox, oz] of [[0.14, 0.16], [0.38, 0.16], [0.14, 0.44], [0.38, 0.44]]) {
+    makeBoxMesh(ckX + ox - 0.065, 0.913, ckZ + oz - 0.065, 0.13, 0.003, 0.13, { color: [0.28, 0.30, 0.34, 1], group: 'furniture', phase: 'new' });
+  }
+
+  // 2b) Forno Elétrico de Embutir (60 x 60 cm) sob o cooktop, voltado para a cozinha (-X)
+  makeBoxMesh(islX + 0.005, 0.20, ckZ, 0.03, 0.60, 0.60, { color: [0.10, 0.10, 0.12, 1], group: 'furniture', phase: 'new' }); // black glass front
+  makeBoxMesh(islX - 0.012, 0.68, ckZ + 0.06, 0.02, 0.025, 0.48, { color: [0.76, 0.78, 0.80, 1], group: 'furniture', phase: 'new' }); // inox handle
+  makeBoxMesh(islX + 0.002, 0.74, ckZ + 0.02, 0.015, 0.05, 0.56, { color: [0.22, 0.23, 0.26, 1], group: 'furniture', phase: 'new' }); // control panel
+
+  // 2c) Coifa de Ilha Inox (90 x 60 cm) suspensa a Y = 1,68 m (78 cm acima do cooktop) com duto até o teto (3,00 m)
+  const hoodX = ckX + ckW / 2 - 0.30, hoodZ = ckZ + ckL / 2 - 0.45; // 0,60 m (X) x 0,90 m (Z)
+  // Glass/inox lower canopy
+  makeBoxMesh(hoodX, 1.68, hoodZ, 0.60, 0.06, 0.90, { color: [0.74, 0.77, 0.80, 1], group: 'furniture', phase: 'new' });
+  // Tapered upper hood body
+  makeBoxMesh(hoodX + 0.08, 1.74, hoodZ + 0.12, 0.44, 0.14, 0.66, { color: [0.68, 0.71, 0.74, 1], group: 'furniture', phase: 'new' });
+  // Warm under-hood LED light strip
+  makeBoxMesh(hoodX + 0.12, 1.672, hoodZ + 0.15, 0.36, 0.01, 0.60, { color: [1.0, 0.94, 0.78, 1], emissive: 0.85, group: 'furniture', phase: 'new' });
+  // Stainless steel chimney duct up to ceiling (Y = 1.88 .. 3.00 m)
+  makeBoxMesh(hoodX + 0.16, 1.88, hoodZ + 0.30, 0.28, H - 1.88, 0.30, { color: [0.72, 0.75, 0.78, 1], group: 'furniture', phase: 'new' });
+
+  // 3) RED: Geladeira Inox em Escala Real (0,83 m larg. x 0,75 m prof. x 1,86 m alt.)
+  //    Encostada na parede oeste da Área 4 (X = 0.45), Z = 3.74..4.57, abrindo para +X
+  const frX = X4_0 + 0.04, frZ = Z4_0 + 0.09, frD = 0.75, frW = 0.83, frH = 1.86;
+  makeBoxMesh(frX, 0.00, frZ, frD, frH, frW, { color: [0.44, 0.47, 0.50, 1], group: 'furniture', phase: 'new' }); // brushed inox body
+  // Door vertical split (French-door / Side-by-Side look) & freezer drawer split on +X face
+  makeBoxMesh(frX + frD, 0.68, frZ + frW / 2 - 0.008, 0.008, frH - 0.70, 0.016, { color: [0.18, 0.19, 0.21, 1], group: 'furniture', phase: 'new' });
+  makeBoxMesh(frX + frD, 0.66, frZ + 0.01, 0.008, 0.018, frW - 0.02, { color: [0.18, 0.19, 0.21, 1], group: 'furniture', phase: 'new' });
+  // Vertical inox handles
+  makeBoxMesh(frX + frD + 0.01, 0.82, frZ + frW / 2 - 0.05, 0.025, 0.52, 0.02, { color: [0.78, 0.80, 0.82, 1], group: 'furniture', phase: 'new' });
+  makeBoxMesh(frX + frD + 0.01, 0.82, frZ + frW / 2 + 0.03, 0.025, 0.52, 0.02, { color: [0.78, 0.80, 0.82, 1], group: 'furniture', phase: 'new' });
+  // Water/ice dispenser panel
+  makeBoxMesh(frX + frD + 0.002, 1.05, frZ + 0.14, 0.01, 0.28, 0.18, { color: [0.16, 0.17, 0.19, 1], group: 'furniture', phase: 'new' });
+
+  // IBBL Water purifier mounted on South wall (existing only, wall demolished)
+  makeBoxMesh(0.55, 1.18, 3.16, 0.34, 0.38, 0.32, { color: [0.62, 0.63, 0.64, 1], group: 'furniture', phase: 'existingOnly' });
+
+  // Stove (Fogão 4 bocas branco) along South wall (existing only, wall demolished)
+  makeBoxMesh(1.32, 0.00, 2.86, 0.56, 0.86, 0.62, { color: [0.93, 0.93, 0.94, 1], group: 'furniture', phase: 'existingOnly' });
+  makeBoxMesh(1.36, 0.14, 2.84, 0.48, 0.46, 0.03, { color: [0.14, 0.14, 0.16, 1], group: 'furniture', phase: 'existingOnly' }); // oven glass
+  makeBoxMesh(1.34, 0.86, 2.90, 0.52, 0.03, 0.54, { color: [0.70, 0.72, 0.74, 1], group: 'furniture', phase: 'existingOnly' }); // inox top
+
+  // Fridge + White tall pantry cabinet along demolished East wall of Area 1 (existing only)
+  makeBoxMesh(1.52, 0.00, 0.18, 0.66, 1.82, 0.72, { color: [0.36, 0.38, 0.40, 1], group: 'furniture', phase: 'existingOnly' });
+  makeBoxMesh(1.62, 0.00, 0.98, 0.56, 1.92, 0.78, { color: [0.95, 0.95, 0.93, 1], group: 'furniture', phase: 'existingOnly' });
+
+  // --- AREA 2: COPA / SALA DE JANTAR (Existing & Option 1 dining set) ---
+  // Wooden dining table (centered in Area 2, Photo 2 & 6)
+  const tblX = 4.35, tblZ = 1.35, tblW = 1.65, tblD = 0.90;
+  makeBoxMesh(tblX, 0.74, tblZ, tblW, 0.05, tblD, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', hideInOpt2: true });
+  makeBoxMesh(tblX + 0.10, 0.792, tblZ + 0.25, tblW - 0.20, 0.008, 0.40, { color: [0.55, 0.24, 0.24, 1], group: 'furniture', hideInOpt2: true });
+  for (const [lx, lz] of [[0.06,0.06],[tblW-0.13,0.06],[0.06,tblD-0.13],[tblW-0.13,tblD-0.13]]) {
+    makeBoxMesh(tblX + lx, 0, tblZ + lz, 0.07, 0.74, 0.07, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', hideInOpt2: true });
+  }
+  makeBoxMesh(tblX + 0.20, 0.44, tblZ + tblD + 0.10, 1.25, 0.04, 0.34, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', hideInOpt2: true });
+  makeBoxMesh(tblX + 0.28, 0.00, tblZ + tblD + 0.14, 0.06, 0.44, 0.26, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', hideInOpt2: true });
+  makeBoxMesh(tblX + 1.31, 0.00, tblZ + tblD + 0.14, 0.06, 0.44, 0.26, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', hideInOpt2: true });
+
+  // Chairs (3 wooden + 1 black Eames-style)
+  function addChair(cx, cz, faceDir, color, useWood, extraOpts = {}) {
+    const opts = useWood ? { tex: TEX.wood, uvScale: 1.0, group: 'furniture', ...extraOpts } : { color, group: 'furniture', ...extraOpts };
+    makeBoxMesh(cx, 0.45, cz, 0.42, 0.04, 0.42, opts);
+    for (const [lx, lz] of [[0.02,0.02],[0.36,0.02],[0.02,0.36],[0.36,0.36]]) {
+      makeBoxMesh(cx + lx, 0, cz + lz, 0.04, 0.45, 0.04, opts);
+    }
+    if (faceDir === 'S') makeBoxMesh(cx, 0.49, cz, 0.42, 0.44, 0.04, opts);
+    if (faceDir === 'N') makeBoxMesh(cx, 0.49, cz + 0.38, 0.42, 0.44, 0.04, opts);
+    if (faceDir === 'E') makeBoxMesh(cx, 0.49, cz, 0.04, 0.44, 0.42, opts);
+    if (faceDir === 'W') makeBoxMesh(cx + 0.38, 0.49, cz, 0.04, 0.44, 0.42, opts);
+  }
+  addChair(tblX + 0.22, tblZ - 0.46, 'S', null, true, { hideInOpt2: true });
+  addChair(tblX + 0.92, tblZ - 0.46, 'S', null, true, { hideInOpt2: true });
+  addChair(tblX - 0.48, tblZ + 0.24, 'E', null, true, { hideInOpt2: true });
+  addChair(tblX + tblW + 0.06, tblZ + 0.24, 'W', [0.16, 0.16, 0.18, 1], false, { hideInOpt2: true });
+
+  // Coffee bar table along East wall of Area 2 (Existing & Option 1)
+  makeBoxMesh(6.98, 0.74, 1.10, 0.58, 0.04, 1.35, { color: [0.18, 0.14, 0.12, 1], group: 'furniture', hideInOpt2: true });
+  for (const [lx, lz] of [[0.03,0.03],[0.50,0.03],[0.03,1.27],[0.50,1.27]]) {
+    makeBoxMesh(6.98 + lx, 0, 1.10 + lz, 0.05, 0.74, 0.05, { color: [0.16, 0.12, 0.10, 1], group: 'furniture', hideInOpt2: true });
+  }
+  makeBoxMesh(7.08, 0.78, 1.55, 0.34, 0.36, 0.30, { color: [0.22, 0.23, 0.25, 1], group: 'furniture', hideInOpt2: true });
+  makeBoxMesh(6.52, 0.00, 1.98, 0.32, 0.42, 0.32, { color: [0.14, 0.14, 0.15, 1], group: 'furniture', hideInOpt2: true });
+
+  // --- AREA 3: SALA DE TV ---
+  // Low dark TV rack + Flat-screen TV against demolished North wall (existing only)
+  makeBoxMesh(X3_0 + 1.10, 0.00, Z3_0 + 0.08, 2.10, 0.48, 0.45, { color: [0.16, 0.15, 0.15, 1], group: 'furniture', phase: 'existingOnly' });
+  makeBoxMesh(X3_0 + 1.56, 0.56, Z3_0 + 0.16, 1.18, 0.68, 0.06, { color: [0.07, 0.08, 0.09, 1], group: 'furniture', phase: 'existingOnly' });
+
+  // Long light-grey sofa (2,80 m) along East brick wall (Photo 4) — repositioned slightly North in Opt 4 to fit exact Reading Nook at South end!
+  const sfX = X3_1 - 0.98, sfZ = Z3_0 + 1.65, sfL = 2.80;
+  makeBoxMesh(sfX, 0.00, sfZ, 0.92, 0.42, sfL, { color: [0.76, 0.78, 0.80, 1], group: 'furniture', hideInOpt4: true });
+  makeBoxMesh(sfX + 0.68, 0.42, sfZ, 0.24, 0.46, sfL, { color: [0.72, 0.74, 0.77, 1], group: 'furniture', hideInOpt4: true });
+  makeBoxMesh(sfX, 0.42, sfZ, 0.92, 0.24, 0.22, { color: [0.73, 0.75, 0.78, 1], group: 'furniture', hideInOpt4: true });
+  makeBoxMesh(sfX, 0.42, sfZ + sfL - 0.22, 0.92, 0.24, 0.22, { color: [0.73, 0.75, 0.78, 1], group: 'furniture', hideInOpt4: true });
+
+  // Wall sconces (arandelas) in Area 3
+  makeBoxMesh(X3_1 - 0.14, 2.05, Z3_0 + 2.80, 0.14, 0.22, 0.18, { color: [1.0, 0.88, 0.62, 1], emissive: 0.7, group: 'furniture' });
+  makeBoxMesh(X3_0 + 0.02, 2.05, Z3_0 + 2.80, 0.12, 0.16, 0.16, { color: [0.95, 0.97, 1.0, 1], emissive: 0.7, group: 'furniture' });
+
+  // =========================================================================
+  // 7B. OPTION 2: COZINHA EM U + PENÍNSULA 1,00 x 1,78 m + NICHO REF. 0,80 m
+  // =========================================================================
+  // Option 2 Floors (porcelanato claro na Cozinha/Copa/Lavabo + taco geométrico original na Sala e Hall de entrada)
+  makeBoxMesh(X1_0, -0.012, Z12_0, X2_1 - X1_0, 0.016, CFG.a2D + T, { tex: TEX.lightPorcelain, uvScale: 1.25, group: 'base', phase: 'opt2' });
+  makeBoxMesh(X4_0, -0.012, Z4_0, CFG.a4W + T, 0.016, CFG.a4D, { tex: TEX.lightPorcelain, uvScale: 1.25, group: 'base', phase: 'opt2' }); // Lavabo floor
+  makeBoxMesh(XH_0, -0.012, Z3_0, CFG.hallW + T, 0.016, CFG.hallD, { tex: TEX.cubeParquet, uvScale: 0.75, group: 'base', phase: 'opt2' });
+  makeBoxMesh(X3_0, -0.012, Z3_0, CFG.a3W, 0.016, CFG.a3D, { tex: TEX.cubeParquet, uvScale: 0.75, group: 'base', phase: 'opt2' });
+
+  // Option 2 Walls (specific walls kept/built only for Option 2)
+  // 1) Short vertical wing wall for Fridge (REF.) niche at top of dividing line (X = 2.20..2.35, Z = 0..0.92)
+  addWallZ(0, 0.92, X1_1, T, H, { color: [0.92, 0.91, 0.89, 1], wallSide: 'INT', phase: 'opt2' });
+  // 2) South wall of Kitchen + Corredor (Z = 3.50..3.65, X = 0.45..3.80) — flush with Sala 3 west wall!
+  //    Leaves a WIDE ~3,62 m open passage (X = 3.80..7.42) between Copa and Sala 3!
+  addWallX(X4_0, X3_0, Z12_1, T, H, { color: [0.92, 0.91, 0.89, 1], wallSide: 'INT', phase: 'opt2' });
+  addWallX(7.42, X2_1, Z12_1, T, H, { color: [0.92, 0.91, 0.89, 1], wallSide: 'INT', phase: 'opt2' });
+  // 3) Preserved Area 4/5 & Corredor walls in Option 2
+  addWallX(X4_0, X4_1 + T, Z4_1, T, H, { color: [0.89, 0.88, 0.85, 1], wallSide: 'INT', phase: 'opt2' });
+  addWallZ(Z3_0, Z5_1 + T, X1_1, T, H, { color: [0.89, 0.88, 0.85, 1], wallSide: 'INT', phase: 'opt2' }, [
+    { from: 3.92, to: 4.62, sillY: 0, topY: 2.12 } // 70 cm door from Corredor into Lavabo (Area 4)
+  ]);
+  // Lavabo door leaf (70 cm) open inward along South wall of Lavabo (Z = 4.70)
+  makeBoxMesh(X4_1 - 0.68, 0, Z4_1 - 0.06, 0.68, 2.10, 0.04, { color: [0.76, 0.68, 0.58, 1], group: 'wall', wallSide: 'INT', phase: 'opt2' });
+
+  // --- LAVABO (AREA 4: 1,75 x 1,10 m — REAL SCALE, Option 2) ---
+  // High ventilation window (basculante 60 x 45 cm) on West exterior wall (X = 0.30..0.45)
+  makeBoxMesh(X4_0 - 0.01, 2.15, Z4_0 + 0.25, 0.04, 0.45, 0.60, { color: [0.72, 0.81, 0.86, 0.9], group: 'furniture', phase: 'opt2' });
+
+  // Floating vanity (bancada suspensa 80 x 40 cm, h = 0,86 m) along North wall (Z = 3.65..4.05, X = 1.15..1.95)
+  makeBoxMesh(1.15, 0.62, Z4_0 + 0.01, 0.80, 0.20, 0.38, { tex: TEX.wood, uvScale: 1.4, group: 'furniture', phase: 'opt2' }); // warm wood cabinet
+  makeBoxMesh(1.14, 0.82, Z4_0 + 0.00, 0.82, 0.04, 0.40, { color: [0.95, 0.94, 0.91, 1], group: 'furniture', phase: 'opt2' }); // sculpted white quartz top
+  // Recessed/vessel basin (42 x 28 cm) + matte-black tall tap
+  makeBoxMesh(1.34, 0.86, Z4_0 + 0.07, 0.42, 0.06, 0.28, { color: [0.98, 0.98, 0.99, 1], group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(1.38, 0.92, Z4_0 + 0.10, 0.34, 0.006, 0.22, { color: [0.85, 0.86, 0.88, 1], group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(1.54, 0.86, Z4_0 + 0.03, 0.028, 0.22, 0.028, { color: [0.12, 0.12, 0.14, 1], group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(1.54, 1.06, Z4_0 + 0.03, 0.028, 0.024, 0.12, { color: [0.12, 0.12, 0.14, 1], group: 'furniture', phase: 'opt2' });
+
+  // Warm backlit LED mirror (76 x 95 cm) above vanity on North wall (Y = 1.05..2.00)
+  makeBoxMesh(1.15, 1.03, Z4_0 + 0.005, 0.80, 0.99, 0.015, { color: [1.0, 0.93, 0.76, 1], emissive: 0.78, group: 'furniture', phase: 'opt2' }); // LED halo
+  makeBoxMesh(1.17, 1.05, Z4_0 + 0.022, 0.76, 0.95, 0.015, { color: [0.76, 0.82, 0.86, 1], group: 'furniture', phase: 'opt2' }); // mirror glass
+
+  // Toilet with coupled cistern (vaso sanitário com caixa acoplada, 63 x 38 cm) against West wall (X = 0.46..1.09, Z = 4.16..4.54)
+  makeBoxMesh(X4_0 + 0.02, 0.00, 4.17, 0.20, 0.78, 0.36, { color: [0.96, 0.96, 0.97, 1], group: 'furniture', phase: 'opt2' }); // cistern tank
+  makeBoxMesh(X4_0 + 0.08, 0.78, 4.32, 0.05, 0.015, 0.06, { color: [0.74, 0.76, 0.78, 1], group: 'furniture', phase: 'opt2' }); // chrome flush button
+  makeBoxMesh(X4_0 + 0.22, 0.00, 4.21, 0.32, 0.36, 0.28, { color: [0.95, 0.95, 0.96, 1], group: 'furniture', phase: 'opt2' }); // pedestal base
+  makeBoxMesh(X4_0 + 0.22, 0.36, 4.16, 0.42, 0.06, 0.38, { color: [0.98, 0.98, 0.99, 1], group: 'furniture', phase: 'opt2' }); // bowl rim & seat
+  makeBoxMesh(X4_0 + 0.24, 0.42, 4.18, 0.38, 0.025, 0.34, { color: [0.93, 0.93, 0.95, 1], group: 'furniture', phase: 'opt2' }); // lid
+  addWallZ(Z3_0, ZH_END, XH_1, T, H, { color: [0.91, 0.90, 0.87, 1], wallSide: 'INT', phase: 'opt2' }, [
+    { from: 3.80, to: 4.68, sillY: 0, topY: 2.12 } // open passage from Corredor to Sala 3 (door removed)
+  ]);
+
+  // Option 2 Kitchen: Fridge (REF., depth 0,80 m) in top niche (X = 1.34..2.17, Z = 0.04..0.80, opening +Z)
+  makeBoxMesh(1.34, 0.00, 0.04, 0.83, 1.86, 0.76, { color: [0.46, 0.49, 0.52, 1], group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(1.35, 0.68, 0.80, 0.81, 0.018, 0.008, { color: [0.18, 0.19, 0.21, 1], group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(1.74, 0.70, 0.80, 0.016, 1.14, 0.008, { color: [0.18, 0.19, 0.21, 1], group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(1.69, 0.88, 0.81, 0.02, 0.48, 0.025, { color: [0.78, 0.80, 0.82, 1], group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(1.79, 0.88, 0.81, 0.02, 0.48, 0.025, { color: [0.78, 0.80, 0.82, 1], group: 'furniture', phase: 'opt2' });
+
+  // Option 2 Kitchen: U-Shaped Countertop (Cream/Off-white cabinetry + light quartz/granite top, h = 0,90 m)
+  const uCabCol = [0.95, 0.94, 0.90, 1];
+  const uTopCol = [0.93, 0.91, 0.82, 1]; // warm cream stone matching user's drawing
+  const uBaseCol = [0.22, 0.22, 0.23, 1];
+
+  // West leg (Sink counter under window): X = 0..0.65, Z = 0.95..3.50 (2,55 m)
+  makeBoxMesh(0.00, 0.00, 0.95, 0.56, 0.14, 2.55, { color: uBaseCol, group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(0.00, 0.14, 0.95, 0.62, 0.72, 2.55, { color: uCabCol, group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(0.00, 0.86, 0.93, 0.65, 0.04, 2.57, { color: uTopCol, group: 'furniture', phase: 'opt2' });
+  // Sink basin + gourmet faucet under window
+  makeBoxMesh(0.12, 0.896, 1.62, 0.40, 0.014, 0.56, { color: [0.74, 0.77, 0.79, 1], group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(0.05, 0.90, 1.88, 0.035, 0.36, 0.035, { color: [0.15, 0.15, 0.16, 1], group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(0.05, 1.24, 1.88, 0.18, 0.03, 0.035, { color: [0.15, 0.15, 0.16, 1], group: 'furniture', phase: 'opt2' });
+
+  // South connector leg of the U: X = 0.65..2.20, Z = 2.85..3.50 (1,55 m x 0,65 m)
+  makeBoxMesh(0.65, 0.00, 2.90, 1.55, 0.14, 0.60, { color: uBaseCol, group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(0.65, 0.14, 2.88, 1.55, 0.72, 0.62, { color: uCabCol, group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(0.65, 0.86, 2.85, 1.55, 0.04, 0.65, { color: uTopCol, group: 'furniture', phase: 'opt2' });
+
+  // East Peninsula (EXACT 1,00 m x 1,78 m): X = 2.20..3.20, Z = 1.72..3.50
+  const penX = 2.20, penZ = 1.72, penW = 1.00, penL = 1.78;
+  makeBoxMesh(penX + 0.05, 0.00, penZ + 0.04, penW - 0.10, 0.14, penL - 0.04, { color: uBaseCol, group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(penX + 0.02, 0.14, penZ + 0.02, penW - 0.04, 0.72, penL - 0.02, { color: uCabCol, group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(penX, 0.86, penZ, penW, 0.04, penL, { color: uTopCol, group: 'furniture', phase: 'opt2' });
+
+  // Cooktop de Indução 4 bocas (60 x 52 cm) on Peninsula + Forno Embutido (60 x 60 cm) + Coifa de Ilha (90 x 60 cm)
+  const ck2X = penX + 0.10, ck2Z = penZ + 0.36;
+  makeBoxMesh(ck2X, 0.90, ck2Z, 0.52, 0.012, 0.60, { color: [0.06, 0.06, 0.07, 1], group: 'furniture', phase: 'opt2' });
+  for (const [ox, oz] of [[0.14, 0.16], [0.38, 0.16], [0.14, 0.44], [0.38, 0.44]]) {
+    makeBoxMesh(ck2X + ox - 0.065, 0.913, ck2Z + oz - 0.065, 0.13, 0.003, 0.13, { color: [0.28, 0.30, 0.34, 1], group: 'furniture', phase: 'opt2' });
+  }
+  // Built-in oven facing into the U (-X)
+  makeBoxMesh(penX + 0.005, 0.20, ck2Z, 0.03, 0.60, 0.60, { color: [0.10, 0.10, 0.12, 1], group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(penX - 0.012, 0.68, ck2Z + 0.06, 0.02, 0.025, 0.48, { color: [0.76, 0.78, 0.80, 1], group: 'furniture', phase: 'opt2' });
+  // Suspended island hood above peninsula cooktop (Y = 1,68 m -> ceiling 3,00 m)
+  const h2X = ck2X + 0.26 - 0.30, h2Z = ck2Z + 0.30 - 0.45;
+  makeBoxMesh(h2X, 1.68, h2Z, 0.60, 0.06, 0.90, { color: [0.74, 0.77, 0.80, 1], group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(h2X + 0.08, 1.74, h2Z + 0.12, 0.44, 0.14, 0.66, { color: [0.68, 0.71, 0.74, 1], group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(h2X + 0.12, 1.672, h2Z + 0.15, 0.36, 0.01, 0.60, { color: [1.0, 0.94, 0.78, 1], emissive: 0.85, group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(h2X + 0.16, 1.88, h2Z + 0.30, 0.28, H - 1.88, 0.30, { color: [0.72, 0.75, 0.78, 1], group: 'furniture', phase: 'opt2' });
+
+  // Option 2 Dining Table (Vertical N-S, 0,90 x 1,70 m, 6 dark chairs) in Area 2
+  const t2X = 4.95, t2Z = 0.90, t2W = 0.90, t2L = 1.70;
+  makeBoxMesh(t2X, 0.74, t2Z, t2W, 0.05, t2L, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt2' });
+  for (const [lx, lz] of [[0.06,0.06],[t2W-0.13,0.06],[0.06,t2L-0.13],[t2W-0.13,t2L-0.13]]) {
+    makeBoxMesh(t2X + lx, 0, t2Z + lz, 0.07, 0.74, 0.07, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt2' });
+  }
+  const chDark = [0.16, 0.15, 0.15, 1];
+  addChair(t2X - 0.44, t2Z + 0.22, 'E', chDark, false, { phase: 'opt2' });
+  addChair(t2X - 0.44, t2Z + 1.02, 'E', chDark, false, { phase: 'opt2' });
+  addChair(t2X + t2W + 0.02, t2Z + 0.22, 'W', chDark, false, { phase: 'opt2' });
+  addChair(t2X + t2W + 0.02, t2Z + 1.02, 'W', chDark, false, { phase: 'opt2' });
+  addChair(t2X + 0.24, t2Z - 0.44, 'S', chDark, false, { phase: 'opt2' });
+  addChair(t2X + 0.24, t2Z + t2L + 0.02, 'N', chDark, false, { phase: 'opt2' });
+
+  // Option 2 Sala de TV: TV mounted on West wall (X = 3.80) facing the 2,80 m sofa + Armchair in upper-right corner
+  makeBoxMesh(X3_0 + 0.03, 0.00, 5.75, 0.38, 0.46, 1.90, { color: [0.22, 0.20, 0.19, 1], group: 'furniture', phase: 'opt2' }); // sleek rack
+  makeBoxMesh(X3_0 + 0.06, 0.88, 6.02, 0.06, 0.78, 1.36, { color: [0.06, 0.07, 0.08, 1], group: 'furniture', phase: 'opt2' }); // 60" TV
+  // Light armchair in upper-right corner of Area 3 (near wide opening)
+  makeBoxMesh(6.05, 0.00, 4.15, 0.78, 0.42, 0.78, { color: [0.93, 0.92, 0.89, 1], group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(6.59, 0.42, 4.15, 0.24, 0.42, 0.78, { color: [0.89, 0.88, 0.85, 1], group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(6.05, 0.42, 4.15, 0.78, 0.22, 0.18, { color: [0.90, 0.89, 0.86, 1], group: 'furniture', phase: 'opt2' });
+  makeBoxMesh(6.05, 0.42, 4.75, 0.78, 0.22, 0.18, { color: [0.90, 0.89, 0.86, 1], group: 'furniture', phase: 'opt2' });
+
+  // =========================================================================
+  // 7C. OPTION 3: REFORMA CONCEITO ABERTO "CASA DE VÓ" VINTAGE + JARDIM DE INVERNO
+  // =========================================================================
+  // Palette: Sage green cabinetry + natural warm wood + original 20x20 floral tiles + original 3D-cube parquet + original brick!
+  const SAGE = [0.56, 0.66, 0.55, 1];
+  const SAGE_DARK = [0.46, 0.55, 0.45, 1];
+  const CREAM_STONE = [0.93, 0.90, 0.84, 1];
+  const TERRA = [0.71, 0.40, 0.27, 1];
+  const LEAF_1 = [0.22, 0.44, 0.24, 1];
+  const LEAF_2 = [0.30, 0.54, 0.28, 1];
+
+  // Option 3 Floors:
+  // - Kitchen + Copa + Lavabo: warm vintage handcrafted tile floor (complements floral 20x20 tiles & wood parquet)
+  // - Hall + Sala de TV: ORIGINAL 3D-cube geometric wood parquet preserved!
+  makeBoxMesh(X1_0, -0.012, Z12_0, X2_1 - X1_0, 0.016, CFG.a2D + T, { tex: TEX.vintageTileFloor, uvScale: 1.0, group: 'base', phase: 'opt3' });
+  makeBoxMesh(X4_0, -0.012, Z4_0, CFG.a4W + T, 0.016, CFG.a4D, { tex: TEX.vintageTileFloor, uvScale: 1.0, group: 'base', phase: 'opt3' });
+  makeBoxMesh(XH_0, -0.012, Z3_0, CFG.hallW + T, 0.016, CFG.hallD, { tex: TEX.cubeParquet, uvScale: 0.75, group: 'base', phase: 'opt3' });
+  makeBoxMesh(X3_0, -0.012, Z3_0, CFG.a3W, 0.016, CFG.a3D, { tex: TEX.cubeParquet, uvScale: 0.75, group: 'base', phase: 'opt3' });
+
+  // Option 3 Walls (preserving original 20x20 floral tiles on North & East walls + open concept integration + Lavabo!)
+  // 1) Wooden overhead beam framing the demolished Kitchen/Copa wall (vintage architectural charm!)
+  makeBoxMesh(X1_1 - 0.02, H - 0.24, 0, 0.19, 0.24, CFG.a2D, { tex: TEX.wood, uvScale: 1.0, group: 'wall', wallSide: 'INT', isUpper: true, phase: 'opt3' });
+  //    Short fridge niche wing wall (0,88 m) tiled in original 20x20 floral tiles
+  addWallZ(0, 0.88, X1_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'INT', phase: 'opt3' });
+  // 2) South wall of Kitchen + Corredor (X = 0.45..3.80) tiled on Kitchen side, open 3,62 m span Copa -> Sala de TV!
+  addWallX(X4_0, X3_0, Z12_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'INT', phase: 'opt3' });
+  addWallX(7.42, X2_1, Z12_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'INT', phase: 'opt3' });
+  //    Wooden beam framing the wide Copa -> Sala de TV opening
+  makeBoxMesh(X3_0, H - 0.24, Z12_1 - 0.02, 7.42 - X3_0, 0.24, 0.19, { tex: TEX.wood, uvScale: 1.0, group: 'wall', wallSide: 'INT', isUpper: true, phase: 'opt3' });
+  // 3) Preserved Area 4 (Lavabo), Area 5 & Hall walls (no door between Hall and Sala 3!)
+  addWallX(X4_0, X4_1 + T, Z4_1, T, H, { color: [0.91, 0.89, 0.85, 1], wallSide: 'INT', phase: 'opt3' });
+  addWallZ(Z3_0, Z5_1 + T, X1_1, T, H, { color: [0.91, 0.89, 0.85, 1], wallSide: 'INT', phase: 'opt3' }, [
+    { from: 3.92, to: 4.62, sillY: 0, topY: 2.12 } // Lavabo door
+  ]);
+  makeBoxMesh(X4_1 - 0.68, 0, Z4_1 - 0.06, 0.68, 2.10, 0.04, { tex: TEX.wood, uvScale: 1.0, group: 'wall', wallSide: 'INT', phase: 'opt3' });
+  addWallZ(Z3_0, ZH_END, XH_1, T, H, { color: [0.92, 0.90, 0.86, 1], wallSide: 'INT', phase: 'opt3' }, [
+    { from: 3.80, to: 4.68, sillY: 0, topY: 2.12 } // Open arched/clean passage Hall -> Sala 3
+  ]);
+
+  // --- JARDIM DE INVERNO + PORTA DE CORRER VIDRO QUADRICULADO (Direita da parede norte da Copa!) ---
+  // Vintage black steel & glass sliding door (X = 4.65..6.50, Z = -0.10)
+  makeBoxMesh(4.65, 0.00, -0.11, 0.94, 2.42, 0.04, { color: [0.68, 0.82, 0.84, 0.45], group: 'wall', wallSide: 'N', phase: 'opt3' });
+  makeBoxMesh(5.56, 0.00, -0.06, 0.94, 2.42, 0.04, { color: [0.68, 0.82, 0.84, 0.35], group: 'wall', wallSide: 'N', phase: 'opt3' });
+  // Vintage dark steel mullions (quadriculado serralheria)
+  for (const fx of [4.65, 5.12, 5.58, 6.04, 6.50]) {
+    makeBoxMesh(fx - 0.015, 0, -0.11, 0.03, 2.44, 0.08, { color: [0.16, 0.17, 0.18, 1], group: 'wall', wallSide: 'N', phase: 'opt3' });
+  }
+  for (const fy of [0.02, 0.82, 1.62, 2.42]) {
+    makeBoxMesh(4.65, fy, -0.11, 1.86, 0.03, 0.08, { color: [0.16, 0.17, 0.18, 1], group: 'wall', wallSide: 'N', phase: 'opt3' });
+  }
+
+  // Winter Garden enclosure right behind the sliding door (X = 4.55..7.60, Z = -1.75..-0.15)
+  makeBoxMesh(4.50, -0.18, -1.85, 3.30, 0.16, 1.80, { color: [0.22, 0.23, 0.25, 1], group: 'base', phase: 'opt3' }); // slab extension
+  makeBoxMesh(4.60, -0.01, -1.70, 3.00, 0.03, 1.55, { tex: TEX.pebbles, uvScale: 1.6, group: 'base', phase: 'opt3' }); // white pebbles bed
+  // Wood deck stepping stones inside Winter Garden
+  makeBoxMesh(4.75, 0.02, -0.95, 1.35, 0.04, 0.72, { tex: TEX.wood, uvScale: 1.2, group: 'base', phase: 'opt3' });
+  // Garden perimeter walls (North back wall, East brick continuation, West wall)
+  addWallX(4.50, 7.75, -1.85, T, H, { color: [0.92, 0.90, 0.86, 1], wallSide: 'N', phase: 'opt3' });
+  addWallZ(-1.85, 0, X2_1, T, H, { tex: TEX.brick, uvScale: 0.85, wallSide: 'E', phase: 'opt3' });
+  addWallZ(-1.85, 0, 4.45, T, H, { color: [0.90, 0.88, 0.84, 1], wallSide: 'W', phase: 'opt3' });
+  // Wooden pergola slats at top of Winter Garden (zenital sunlight!)
+  for (let pz = -1.65; pz <= -0.25; pz += 0.28) {
+    makeBoxMesh(4.60, H - 0.10, pz, 3.00, 0.10, 0.06, { tex: TEX.wood, uvScale: 1.0, group: 'wall', wallSide: 'N', isUpper: true, phase: 'opt3' });
+  }
+  // Tropical plants in terracotta pots inside the Winter Garden!
+  function addPlantPot(px, pz, scale = 1.0, extraOpts = {}) {
+    const r = 0.22 * scale, ph = 0.34 * scale;
+    makeBoxMesh(px - r, 0.02, pz - r, r * 2, ph, r * 2, { color: TERRA, group: 'furniture', ...extraOpts });
+    makeBoxMesh(px - r * 0.8, 0.02 + ph, pz - r * 0.8, r * 1.6, 0.04, r * 1.6, { color: [0.24, 0.18, 0.14, 1], group: 'furniture', ...extraOpts });
+    // Layered lush green foliage
+    makeBoxMesh(px - 0.04, 0.04 + ph, pz - 0.04, 0.08, 0.65 * scale, 0.08, { color: [0.24, 0.34, 0.20, 1], group: 'furniture', ...extraOpts });
+    makeBoxMesh(px - 0.28 * scale, 0.32 + ph, pz - 0.26 * scale, 0.56 * scale, 0.38 * scale, 0.52 * scale, { color: LEAF_1, group: 'furniture', ...extraOpts });
+    makeBoxMesh(px - 0.22 * scale, 0.58 + ph, pz - 0.20 * scale, 0.44 * scale, 0.34 * scale, 0.40 * scale, { color: LEAF_2, group: 'furniture', ...extraOpts });
+  }
+  addPlantPot(6.95, -1.25, 1.35, { phase: 'opt3' }); // tall palm/monstera corner right
+  addPlantPot(6.25, -1.35, 1.05, { phase: 'opt3' }); // medium fern
+  addPlantPot(5.10, -1.35, 1.15, { phase: 'opt3' }); // left lush plant
+  addPlantPot(7.15, -0.55, 0.85, { phase: 'opt3' }); // front right terracotta pot
+  // Raised masonry planter box along back wall
+  makeBoxMesh(4.75, 0.02, -1.68, 2.70, 0.26, 0.34, { color: [0.88, 0.85, 0.80, 1], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(4.82, 0.28, -1.62, 2.56, 0.22, 0.22, { color: LEAF_2, group: 'furniture', phase: 'opt3' });
+
+  // --- OPTION 3 KITCHEN: VINTAGE SAGE GREEN + WARM WOOD + ORIGINAL FLORAL TILES ---
+  // Fridge in top niche (X = 1.34..2.17, Z = 0.04..0.80) framed in warm wood
+  makeBoxMesh(1.30, 0.00, 0.02, 0.04, 2.20, 0.82, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(1.30, 1.92, 0.02, 0.90, 0.28, 0.82, { color: SAGE, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(1.36, 0.00, 0.04, 0.81, 1.86, 0.76, { color: [0.88, 0.86, 0.81, 1], group: 'furniture', phase: 'opt3' }); // retro cream fridge!
+  makeBoxMesh(1.37, 0.68, 0.80, 0.79, 0.018, 0.008, { color: [0.55, 0.52, 0.48, 1], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(1.46, 0.95, 0.81, 0.03, 0.42, 0.03, { color: [0.76, 0.64, 0.42, 1], group: 'furniture', phase: 'opt3' }); // brass handle
+
+  // West Sink Counter (Sage Green cabinetry + warm cream stone top, 2,55 m)
+  makeBoxMesh(0.00, 0.00, 0.92, 0.56, 0.14, 2.58, { color: SAGE_DARK, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(0.00, 0.14, 0.92, 0.62, 0.72, 2.58, { color: SAGE, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(0.00, 0.86, 0.90, 0.65, 0.04, 2.60, { color: CREAM_STONE, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(0.12, 0.896, 1.62, 0.40, 0.014, 0.56, { color: [0.74, 0.77, 0.79, 1], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(0.05, 0.90, 1.88, 0.035, 0.36, 0.035, { color: [0.70, 0.52, 0.28, 1], group: 'furniture', phase: 'opt3' }); // brass/bronze vintage tap
+  makeBoxMesh(0.05, 1.24, 1.88, 0.18, 0.03, 0.035, { color: [0.70, 0.52, 0.28, 1], group: 'furniture', phase: 'opt3' });
+  // South base cabinet (X = 0.65..1.85, Z = 2.88..3.50) + open wooden shelves above (estilo casa de vó!)
+  makeBoxMesh(0.65, 0.00, 2.92, 1.30, 0.14, 0.58, { color: SAGE_DARK, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(0.65, 0.14, 2.90, 1.30, 0.72, 0.60, { color: SAGE, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(0.65, 0.86, 2.88, 1.32, 0.04, 0.62, { color: CREAM_STONE, group: 'furniture', phase: 'opt3' });
+  // Two warm wooden open shelves on the tiled south kitchen wall (for mugs, jars, plants)
+  makeBoxMesh(0.75, 1.52, 3.24, 1.15, 0.04, 0.25, { tex: TEX.wood, uvScale: 1.2, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(0.75, 1.92, 3.24, 1.15, 0.04, 0.25, { tex: TEX.wood, uvScale: 1.2, group: 'furniture', phase: 'opt3' });
+
+  // Vintage Island / Peninsula (Sage Green body + solid warm wood butcher-block top, 0,95 x 2,15 m)
+  // X = 1.95..2.90, Z = 1.35..3.50 -> 1,30 m comfortable workspace inside kitchen!
+  const i3X = 1.95, i3Z = 1.35, i3W = 0.95, i3L = 2.15;
+  makeBoxMesh(i3X + 0.04, 0.00, i3Z + 0.04, i3W - 0.26, 0.14, i3L - 0.06, { color: SAGE_DARK, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(i3X + 0.02, 0.14, i3Z + 0.02, i3W - 0.24, 0.72, i3L - 0.02, { color: SAGE, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(i3X, 0.86, i3Z, i3W, 0.05, i3L, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt3' }); // warm wood top with overhang!
+  // Induction cooktop + built-in oven + island hood
+  const ck3X = i3X + 0.10, ck3Z = i3Z + 0.48;
+  makeBoxMesh(ck3X, 0.91, ck3Z, 0.52, 0.012, 0.60, { color: [0.07, 0.07, 0.08, 1], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(i3X + 0.005, 0.20, ck3Z, 0.03, 0.60, 0.60, { color: [0.12, 0.12, 0.14, 1], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(i3X - 0.012, 0.68, ck3Z + 0.06, 0.02, 0.025, 0.48, { color: [0.76, 0.64, 0.42, 1], group: 'furniture', phase: 'opt3' });
+  // Coifa de ilha
+  const h3X = ck3X + 0.26 - 0.30, h3Z = ck3Z + 0.30 - 0.45;
+  makeBoxMesh(h3X, 1.68, h3Z, 0.60, 0.06, 0.90, { color: [0.22, 0.23, 0.24, 1], group: 'furniture', phase: 'opt3' }); // matte black/vintage hood
+  makeBoxMesh(h3X + 0.08, 1.74, h3Z + 0.12, 0.44, 0.14, 0.66, { color: [0.25, 0.26, 0.27, 1], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(h3X + 0.12, 1.672, h3Z + 0.15, 0.36, 0.01, 0.60, { color: [1.0, 0.92, 0.72, 1], emissive: 0.85, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(h3X + 0.16, 1.88, h3Z + 0.30, 0.28, H - 1.88, 0.30, { color: [0.22, 0.23, 0.24, 1], group: 'furniture', phase: 'opt3' });
+  // 3 Wooden bar stools tucked under island overhang (+X side)
+  for (const sz of [1.62, 2.28, 2.94]) {
+    makeBoxMesh(i3X + i3W - 0.06, 0.62, sz, 0.34, 0.04, 0.34, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt3' });
+    for (const [lx, lz] of [[0.03,0.03],[0.27,0.03],[0.03,0.27],[0.27,0.27]]) {
+      makeBoxMesh(i3X + i3W - 0.06 + lx, 0, sz + lz, 0.04, 0.62, 0.04, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt3' });
+    }
+  }
+
+  // --- OPTION 3 COPA: ORIGINAL WOOD DINING TABLE + BENCH + COFFEE BAR FACING WINTER GARDEN ---
+  // Notice: the existing wooden dining table, bench, chairs & coffee bar (hideInOpt2: true, hideInOpt3: false)
+  // are ALREADY right there in Area 2! Let's add 2 warm vintage pendant lamps above the dining table + a potted plant!
+  for (const px of [4.80, 5.55]) {
+    makeBoxMesh(px, 2.02, 1.80, 0.02, H - 2.02, 0.02, { color: [0.22, 0.18, 0.14, 1], group: 'furniture', phase: 'opt3' }); // cord
+    makeBoxMesh(px - 0.13, 1.88, 1.67, 0.28, 0.16, 0.28, { color: [0.98, 0.82, 0.48, 1], emissive: 0.65, group: 'furniture', phase: 'opt3' }); // amber glass shade
+  }
+  addPlantPot(7.20, 0.35, 0.85, { phase: 'opt3' }); // indoor corner plant next to winter garden!
+
+  // --- OPTION 3 SALA DE TV: VINTAGE WARM WOOD + SISAL RUG + ORIGINAL 3D PARQUET + BRICK ---
+  // Natural sisal/cotton rug centered in Sala 3 (leaves wide border of original 3D-cube parquet visible!)
+  makeBoxMesh(4.55, 0.008, 5.30, 2.15, 0.012, 3.00, { color: [0.85, 0.80, 0.71, 1], group: 'furniture', phase: 'opt3' });
+  // Warm wood + rattan TV rack on West wall (X = 3.80) + TV
+  makeBoxMesh(X3_0 + 0.03, 0.12, 5.70, 0.40, 0.38, 2.00, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(X3_0 + 0.06, 0.00, 5.78, 0.04, 0.12, 0.04, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(X3_0 + 0.06, 0.00, 7.58, 0.04, 0.12, 0.04, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(X3_0 + 0.06, 0.88, 6.02, 0.06, 0.78, 1.36, { color: [0.06, 0.07, 0.08, 1], group: 'furniture', phase: 'opt3' });
+  // Wooden coffee table in center of rug
+  makeBoxMesh(5.35, 0.34, 6.30, 0.65, 0.04, 1.05, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt3' });
+  for (const [lx, lz] of [[0.06,0.06],[0.54,0.06],[0.06,0.94],[0.54,0.94]]) {
+    makeBoxMesh(5.35 + lx, 0.02, 6.30 + lz, 0.05, 0.32, 0.05, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt3' });
+  }
+  // Vintage sage & terracotta cushions on the existing 2,80 m sofa!
+  makeBoxMesh(X3_1 - 0.46, 0.44, Z3_0 + 2.00, 0.18, 0.36, 0.38, { color: SAGE, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(X3_1 - 0.46, 0.44, Z3_0 + 2.85, 0.18, 0.36, 0.38, { color: TERRA, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(X3_1 - 0.46, 0.44, Z3_0 + 3.70, 0.18, 0.36, 0.38, { color: SAGE, group: 'furniture', phase: 'opt3' });
+  // Vintage wood + linen armchair near Copa/Sala transition
+  makeBoxMesh(5.95, 0.00, 4.18, 0.76, 0.40, 0.76, { color: [0.89, 0.85, 0.78, 1], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(6.48, 0.40, 4.18, 0.22, 0.42, 0.76, { color: [0.86, 0.82, 0.74, 1], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(5.95, 0.40, 4.18, 0.76, 0.06, 0.08, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(5.95, 0.40, 4.86, 0.76, 0.06, 0.08, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt3' });
+  addPlantPot(4.15, 8.95, 1.0, { phase: 'opt3' });
+
+  // --- OPTION 3 LAVABO (AREA 4: VINTAGE SAGE GREEN VANITY + BACKLIT MIRROR + TOILET) ---
+  makeBoxMesh(X4_0 - 0.01, 2.15, Z4_0 + 0.25, 0.04, 0.45, 0.60, { color: [0.72, 0.81, 0.86, 0.9], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(1.15, 0.62, Z4_0 + 0.01, 0.80, 0.20, 0.38, { color: SAGE, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(1.14, 0.82, Z4_0 + 0.00, 0.82, 0.04, 0.40, { color: CREAM_STONE, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(1.34, 0.86, Z4_0 + 0.07, 0.42, 0.06, 0.28, { color: [0.98, 0.98, 0.99, 1], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(1.54, 0.86, Z4_0 + 0.03, 0.028, 0.22, 0.028, { color: [0.70, 0.52, 0.28, 1], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(1.54, 1.06, Z4_0 + 0.03, 0.028, 0.024, 0.12, { color: [0.70, 0.52, 0.28, 1], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(1.15, 1.03, Z4_0 + 0.005, 0.80, 0.99, 0.015, { color: [1.0, 0.93, 0.76, 1], emissive: 0.78, group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(1.17, 1.05, Z4_0 + 0.022, 0.76, 0.95, 0.015, { color: [0.76, 0.82, 0.86, 1], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(X4_0 + 0.02, 0.00, 4.17, 0.20, 0.78, 0.36, { color: [0.96, 0.96, 0.97, 1], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(X4_0 + 0.22, 0.00, 4.21, 0.32, 0.36, 0.28, { color: [0.95, 0.95, 0.96, 1], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(X4_0 + 0.22, 0.36, 4.16, 0.42, 0.06, 0.38, { color: [0.98, 0.98, 0.99, 1], group: 'furniture', phase: 'opt3' });
+  makeBoxMesh(X4_0 + 0.24, 0.42, 4.18, 0.38, 0.025, 0.34, { color: [0.93, 0.93, 0.95, 1], group: 'furniture', phase: 'opt3' });
+
+  // =========================================================================
+  // 7D. OPTION 4: CASA DE VÓ + INDUSTRIAL CLARO (VERDE SÁLVIA + PISO AREIA QUENTE + TACO)
+  // =========================================================================
+  const IRON = [0.22, 0.23, 0.25, 1];
+  const STEEL_SOFT = [0.55, 0.57, 0.59, 1];
+  const INOX_LIGHT = [0.82, 0.84, 0.86, 1];
+  const LEATHER = [0.74, 0.49, 0.28, 1];
+  const FILAMENT = [1.0, 0.84, 0.48, 1];
+
+  // Option 4 Floors (7 live selectable retro-industrial options for Kitchen/Copa/Lavabo + ORIGINAL 3D-cube parquet in Sala & Hall!)
+  for (const [fv, tex, uvs] of [
+    ['concrete',     TEX.lightConcrete,     0.65],
+    ['greyconcrete', TEX.lightGreyConcrete, 0.65],
+    ['terrazzo',     TEX.retroTerrazzo,     0.85],
+    ['hydraulicGeo', TEX.hydraulicGeo,      1.15],
+    ['hydraulic',    TEX.retroHydraulic,    1.15],
+    ['terracotta',   TEX.terracottaLight,   0.95],
+    ['caquinho',     TEX.caquinhoRetro,     1.10]
+  ]) {
+    makeBoxMesh(X1_0, -0.012, Z12_0, X2_1 - X1_0, 0.016, CFG.a2D + T, { tex, uvScale: uvs, group: 'base', phase: 'opt4', floorVariant: fv });
+    makeBoxMesh(X4_0, -0.012, Z4_0, CFG.a4W + T, 0.016, CFG.a4D, { tex, uvScale: uvs, group: 'base', phase: 'opt4', floorVariant: fv });
+  }
+  makeBoxMesh(XH_0, -0.012, Z3_0, CFG.hallW + T, 0.016, CFG.hallD, { tex: TEX.cubeParquet, uvScale: 0.75, group: 'base', phase: 'opt4' });
+  makeBoxMesh(X3_0, -0.012, Z3_0, CFG.a3W, 0.016, CFG.a3D, { tex: TEX.cubeParquet, uvScale: 0.75, group: 'base', phase: 'opt4' });
+
+  // Option 4 Walls & Exposed Steel Structural Beams (lighter graphite/steel industrial touch)
+  makeBoxMesh(X1_1 - 0.02, H - 0.24, 0, 0.19, 0.24, CFG.a2D, { color: STEEL_SOFT, group: 'wall', wallSide: 'INT', isUpper: true, phase: 'opt4' });
+  addWallZ(0, 0.88, X1_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'INT', phase: 'opt4' });
+  addWallX(X4_0, X3_0, Z12_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'INT', phase: 'opt4' });
+  addWallX(7.42, X2_1, Z12_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'INT', phase: 'opt4' });
+  makeBoxMesh(X3_0, H - 0.24, Z12_1 - 0.02, 7.42 - X3_0, 0.24, 0.19, { color: STEEL_SOFT, group: 'wall', wallSide: 'INT', isUpper: true, phase: 'opt4' });
+  makeBoxMesh(X3_0 - 0.16, 0, Z12_1 - 0.01, 0.18, H, 0.18, { color: STEEL_SOFT, group: 'wall', wallSide: 'INT', phase: 'opt4' });
+  addWallX(X4_0, X4_1 + T, Z4_1, T, H, { color: [0.96, 0.95, 0.92, 1], wallSide: 'INT', phase: 'opt4' });
+  addWallZ(Z3_0, Z5_1 + T, X1_1, T, H, { color: [0.96, 0.95, 0.92, 1], wallSide: 'INT', phase: 'opt4' }, [
+    { from: 3.92, to: 4.62, sillY: 0, topY: 2.12 }
+  ]);
+  makeBoxMesh(X4_1 - 0.68, 0, Z4_1 - 0.06, 0.68, 2.10, 0.04, { tex: TEX.wood, uvScale: 1.0, group: 'wall', wallSide: 'INT', phase: 'opt4' });
+  addWallZ(Z3_0, ZH_END, XH_1, T, H, { color: [0.96, 0.95, 0.92, 1], wallSide: 'INT', phase: 'opt4' }, [
+    { from: 3.80, to: 4.68, sillY: 0, topY: 2.12 }
+  ]);
+
+  // --- INDUSTRIAL SLIM BLACK STEEL SLIDING DOOR + WINTER GARDEN ---
+  makeBoxMesh(4.65, 0.00, -0.11, 0.94, 2.42, 0.04, { color: [0.74, 0.86, 0.88, 0.38], group: 'wall', wallSide: 'N', phase: 'opt4' });
+  makeBoxMesh(5.56, 0.00, -0.06, 0.94, 2.42, 0.04, { color: [0.74, 0.86, 0.88, 0.28], group: 'wall', wallSide: 'N', phase: 'opt4' });
+  for (const fx of [4.65, 5.12, 5.58, 6.04, 6.50]) {
+    makeBoxMesh(fx - 0.016, 0, -0.11, 0.032, 2.44, 0.08, { color: IRON, group: 'wall', wallSide: 'N', phase: 'opt4' });
+  }
+  for (const fy of [0.02, 0.82, 1.62, 2.42]) {
+    makeBoxMesh(4.65, fy, -0.11, 1.86, 0.03, 0.08, { color: IRON, group: 'wall', wallSide: 'N', phase: 'opt4' });
+  }
+  makeBoxMesh(4.50, -0.18, -1.85, 3.30, 0.16, 1.80, { color: [0.22, 0.23, 0.25, 1], group: 'base', phase: 'opt4' });
+  makeBoxMesh(4.60, -0.01, -1.70, 3.00, 0.03, 1.55, { tex: TEX.pebbles, uvScale: 1.6, group: 'base', phase: 'opt4' });
+  makeBoxMesh(4.75, 0.02, -0.95, 1.35, 0.04, 0.72, { tex: TEX.wood, uvScale: 1.2, group: 'base', phase: 'opt4' });
+  addWallX(4.50, 7.75, -1.85, T, H, { color: [0.94, 0.92, 0.89, 1], wallSide: 'N', phase: 'opt4' });
+  addWallZ(-1.85, 0, X2_1, T, H, { tex: TEX.brick, uvScale: 0.85, wallSide: 'E', phase: 'opt4' });
+  addWallZ(-1.85, 0, 4.45, T, H, { color: [0.94, 0.92, 0.89, 1], wallSide: 'W', phase: 'opt4' });
+  for (let pz = -1.65; pz <= -0.25; pz += 0.30) {
+    makeBoxMesh(4.60, H - 0.10, pz, 3.00, 0.08, 0.045, { color: STEEL_SOFT, group: 'wall', wallSide: 'N', isUpper: true, phase: 'opt4' });
+  }
+  addPlantPot(6.95, -1.25, 1.35, { phase: 'opt4' });
+  addPlantPot(6.25, -1.35, 1.05, { phase: 'opt4' });
+  addPlantPot(5.10, -1.35, 1.15, { phase: 'opt4' });
+  addPlantPot(7.15, -0.55, 0.85, { phase: 'opt4' });
+
+  // --- OPTION 4 KITCHEN: SAGE GREEN + LIGHT STONE + SLIM BLACK IRON + SOLID WOOD ---
+  // Light cream/inox fridge framed with sage upper cabinet & slim iron side detail
+  makeBoxMesh(1.30, 0.00, 0.02, 0.035, 2.24, 0.82, { color: IRON, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(1.30, 1.92, 0.02, 0.90, 0.32, 0.82, { color: SAGE, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(1.36, 0.00, 0.04, 0.81, 1.86, 0.76, { color: [0.89, 0.88, 0.84, 1], group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(1.46, 0.95, 0.81, 0.025, 0.46, 0.025, { color: IRON, group: 'furniture', phase: 'opt4' });
+
+  // Helper for Option 4 live-switchable countertops (5 materials/colors!)
+  function addOpt4Countertop(x, y, z, w, h, d, uvScale = 1.2) {
+    for (const [tv, tex] of [
+      ['sand',         TEX.moldedSand],
+      ['graphite',     TEX.moldedGraphite],
+      ['graniteLight', TEX.graniteLight],
+      ['inox',         TEX.brushedInox],
+      ['wood',         TEX.wood]
+    ]) {
+      makeBoxMesh(x, y, z, w, h, d, { tex, uvScale, group: 'furniture', phase: 'opt4', topVariant: tv });
+    }
+  }
+
+  // West Sink Counter (Sage Green cabinetry + 6 cm switchable countertop)
+  makeBoxMesh(0.00, 0.00, 0.92, 0.56, 0.14, 2.58, { color: SAGE_DARK, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(0.00, 0.14, 0.92, 0.62, 0.70, 2.58, { color: SAGE, group: 'furniture', phase: 'opt4' });
+  addOpt4Countertop(0.00, 0.84, 0.90, 0.65, 0.06, 2.60, 1.2);
+  makeBoxMesh(0.12, 0.896, 1.62, 0.40, 0.014, 0.56, { color: INOX_LIGHT, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(0.05, 0.90, 1.88, 0.035, 0.36, 0.035, { color: IRON, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(0.05, 1.24, 1.88, 0.18, 0.03, 0.035, { color: IRON, group: 'furniture', phase: 'opt4' });
+
+  // South base cabinet (Sage Green + 6 cm switchable countertop) + Industrial slim iron & wood open shelves over floral tiles!
+  makeBoxMesh(0.65, 0.00, 2.92, 1.30, 0.14, 0.58, { color: SAGE_DARK, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(0.65, 0.14, 2.90, 1.30, 0.70, 0.60, { color: SAGE, group: 'furniture', phase: 'opt4' });
+  addOpt4Countertop(0.65, 0.84, 2.88, 1.32, 0.06, 0.62, 1.2);
+  for (const sx of [0.78, 1.82]) {
+    makeBoxMesh(sx, 1.35, 3.24, 0.025, 0.90, 0.25, { color: IRON, group: 'furniture', phase: 'opt4' });
+  }
+  makeBoxMesh(0.75, 1.55, 3.24, 1.15, 0.04, 0.25, { tex: TEX.wood, uvScale: 1.2, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(0.75, 1.98, 3.24, 1.15, 0.04, 0.25, { tex: TEX.wood, uvScale: 1.2, group: 'furniture', phase: 'opt4' });
+
+  // Industrial-Vintage Island (Sage Green body + slim black iron frame + 6 cm switchable slab, 0,95 x 2,15 m)
+  const i4X = 1.95, i4Z = 1.35, i4W = 0.95, i4L = 2.15;
+  makeBoxMesh(i4X + 0.04, 0.00, i4Z + 0.04, i4W - 0.26, 0.14, i4L - 0.06, { color: SAGE_DARK, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(i4X + 0.02, 0.14, i4Z + 0.02, i4W - 0.24, 0.70, i4L - 0.02, { color: SAGE, group: 'furniture', phase: 'opt4' });
+  addOpt4Countertop(i4X, 0.84, i4Z, i4W, 0.06, i4L, 1.2);
+  for (const lz of [i4Z + 0.04, i4Z + i4L - 0.08]) {
+    makeBoxMesh(i4X + i4W - 0.05, 0, lz, 0.035, 0.84, 0.035, { color: IRON, group: 'furniture', phase: 'opt4' });
+  }
+  // Induction cooktop + built-in oven + Brushed inox island hood (lighter!)
+  const ck4X = i4X + 0.10, ck4Z = i4Z + 0.48;
+  makeBoxMesh(ck4X, 0.90, ck4Z, 0.52, 0.012, 0.60, { color: [0.08, 0.08, 0.09, 1], group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(i4X + 0.005, 0.20, ck4Z, 0.03, 0.60, 0.60, { color: [0.14, 0.14, 0.16, 1], group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(i4X - 0.012, 0.68, ck4Z + 0.06, 0.02, 0.025, 0.48, { color: INOX_LIGHT, group: 'furniture', phase: 'opt4' });
+  const h4X = ck4X + 0.26 - 0.30, h4Z = ck4Z + 0.30 - 0.45;
+  makeBoxMesh(h4X, 1.68, h4Z, 0.60, 0.06, 0.90, { color: INOX_LIGHT, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(h4X + 0.08, 1.74, h4Z + 0.12, 0.44, 0.14, 0.66, { color: [0.70, 0.73, 0.76, 1], group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(h4X + 0.12, 1.672, h4Z + 0.15, 0.36, 0.01, 0.60, { color: FILAMENT, emissive: 0.85, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(h4X + 0.16, 1.88, h4Z + 0.30, 0.28, H - 1.88, 0.30, { color: INOX_LIGHT, group: 'furniture', phase: 'opt4' });
+  // Suspended slim black iron overhead shelf with warm wood plank next to hood
+  makeBoxMesh(i4X + 0.18, 2.04, 2.65, 0.50, 0.04, 0.72, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt4' });
+  for (const [rx, rz] of [[i4X+0.18, 2.66],[i4X+0.66, 2.66],[i4X+0.18, 3.34],[i4X+0.66, 3.34]]) {
+    makeBoxMesh(rx, 2.04, rz, 0.02, H - 2.04, 0.02, { color: IRON, group: 'furniture', phase: 'opt4' });
+  }
+  // 3 Industrial stools (slim black iron legs + warm caramel leather seats)
+  for (const sz of [1.62, 2.28, 2.94]) {
+    makeBoxMesh(i4X + i4W - 0.06, 0.62, sz, 0.34, 0.05, 0.34, { color: LEATHER, group: 'furniture', phase: 'opt4' });
+    for (const [lx, lz] of [[0.03,0.03],[0.27,0.03],[0.03,0.27],[0.27,0.27]]) {
+      makeBoxMesh(i4X + i4W - 0.06 + lx, 0, sz + lz, 0.03, 0.62, 0.03, { color: IRON, group: 'furniture', phase: 'opt4' });
+    }
+  }
+
+  // --- OPTION 4 COPA: LIGHT INDUSTRIAL TRACK + 3 FILAMENT PENDANTS OVER ORIGINAL WOOD TABLE ---
+  makeBoxMesh(4.10, H - 0.08, 1.78, 2.40, 0.035, 0.04, { color: IRON, group: 'furniture', phase: 'opt4' });
+  for (const px of [4.55, 5.15, 5.75]) {
+    makeBoxMesh(px, 1.98, 1.80, 0.018, H - 1.98, 0.018, { color: IRON, group: 'furniture', phase: 'opt4' });
+    makeBoxMesh(px - 0.11, 1.90, 1.69, 0.24, 0.07, 0.24, { color: IRON, group: 'furniture', phase: 'opt4' });
+    makeBoxMesh(px - 0.04, 1.78, 1.76, 0.10, 0.12, 0.10, { color: FILAMENT, emissive: 0.95, group: 'furniture', phase: 'opt4' });
+  }
+  addPlantPot(7.20, 0.35, 0.85, { phase: 'opt4' });
+
+  // --- OPTION 4 SALA DE TV + CANTO DE LEITURA E MÚSICA PRESERVADO (Z = 4.45..9.65) ---
+  // 2,80 m Sofa positioned along East brick wall (Z = 4.50..7.30) leaving Z = 7.45..9.65 for the exact Reading & Music Nook!
+  const sf4Z = 4.50;
+  makeBoxMesh(sfX, 0.00, sf4Z, 0.92, 0.42, sfL, { color: [0.78, 0.80, 0.82, 1], group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(sfX + 0.68, 0.42, sf4Z, 0.24, 0.46, sfL, { color: [0.74, 0.76, 0.78, 1], group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(sfX, 0.42, sf4Z, 0.92, 0.24, 0.22, { color: [0.75, 0.77, 0.79, 1], group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(sfX, 0.42, sf4Z + sfL - 0.22, 0.92, 0.24, 0.22, { color: [0.75, 0.77, 0.79, 1], group: 'furniture', phase: 'opt4' });
+  // Light sage, cream & caramel cushions on the 2,80 m sofa
+  makeBoxMesh(X3_1 - 0.46, 0.44, sf4Z + 0.45, 0.18, 0.36, 0.38, { color: SAGE, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(X3_1 - 0.46, 0.44, sf4Z + 1.25, 0.18, 0.36, 0.38, { color: CREAM_STONE, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(X3_1 - 0.46, 0.44, sf4Z + 2.05, 0.18, 0.36, 0.38, { color: LEATHER, group: 'furniture', phase: 'opt4' });
+
+  // Industrial TV rack (slim iron + solid wood) + TV on West wall (X = 3.80, Z = 4.85..6.95) aligned with sofa
+  makeBoxMesh(X3_0 + 0.03, 0.44, 4.85, 0.42, 0.04, 2.10, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(X3_0 + 0.03, 0.14, 4.85, 0.42, 0.03, 2.10, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt4' });
+  for (const rz of [4.86, 5.88, 6.91]) {
+    makeBoxMesh(X3_0 + 0.03, 0, rz, 0.03, 0.44, 0.03, { color: IRON, group: 'furniture', phase: 'opt4' });
+    makeBoxMesh(X3_0 + 0.41, 0, rz, 0.03, 0.44, 0.03, { color: IRON, group: 'furniture', phase: 'opt4' });
+  }
+  makeBoxMesh(X3_0 + 0.06, 0.88, 5.22, 0.06, 0.78, 1.36, { color: [0.06, 0.07, 0.08, 1], group: 'furniture', phase: 'opt4' });
+  // Light neutral coffee table in front of sofa
+  makeBoxMesh(5.30, 0.36, 5.40, 0.62, 0.04, 1.00, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt4' });
+  for (const [lx, lz] of [[0.04,0.04],[0.54,0.04],[0.04,0.92],[0.54,0.92]]) {
+    makeBoxMesh(5.30 + lx, 0.02, 5.40 + lz, 0.03, 0.34, 0.03, { color: IRON, group: 'furniture', phase: 'opt4' });
+  }
+
+  // === PRESERVED READING & MUSIC NOOK (Canto de Leitura e Estar — Photo exact match!) ===
+  // 1) Black-and-white striped cotton rug on original 3D-cube parquet (X = 4.45..6.35, Z = 7.75..9.45)
+  makeBoxMesh(4.45, 0.008, 7.75, 1.90, 0.012, 1.70, { tex: TEX.stripedRug, uvScale: 1.0, group: 'furniture', phase: 'opt4' });
+
+  // 2) Retro dark-navy armchair with solid wood armrests (Z = 7.58..8.32, facing West/South-West)
+  const NAVY = [0.09, 0.14, 0.20, 1];
+  makeBoxMesh(6.62, 0.18, 7.60, 0.74, 0.24, 0.70, { color: NAVY, group: 'furniture', phase: 'opt4' }); // seat
+  makeBoxMesh(7.14, 0.42, 7.60, 0.22, 0.44, 0.70, { color: NAVY, group: 'furniture', phase: 'opt4' }); // backrest
+  // Solid wood angled/retro side frames & legs
+  for (const az of [7.56, 8.28]) {
+    makeBoxMesh(6.62, 0.00, az, 0.05, 0.56, 0.05, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt4' });
+    makeBoxMesh(7.30, 0.00, az, 0.05, 0.56, 0.05, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt4' });
+    makeBoxMesh(6.62, 0.54, az, 0.73, 0.05, 0.06, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt4' });
+  }
+
+  // 3) Dark-brown tufted Chesterfield / Bergère high-back wingchair in SE corner by window (Z = 8.70..9.52)
+  const BROWN_LEATHER = [0.27, 0.18, 0.13, 1];
+  const BROWN_DARK = [0.21, 0.13, 0.09, 1];
+  makeBoxMesh(6.55, 0.10, 8.72, 0.86, 0.34, 0.80, { color: BROWN_LEATHER, group: 'furniture', phase: 'opt4' }); // seat base
+  makeBoxMesh(6.55, 0.44, 9.28, 0.86, 0.78, 0.24, { color: BROWN_LEATHER, group: 'furniture', phase: 'opt4' }); // high tufted back
+  makeBoxMesh(6.55, 0.44, 8.72, 0.20, 0.30, 0.80, { color: BROWN_DARK, group: 'furniture', phase: 'opt4' }); // rolled left arm
+  makeBoxMesh(7.21, 0.44, 8.72, 0.20, 0.30, 0.80, { color: BROWN_DARK, group: 'furniture', phase: 'opt4' }); // rolled right arm
+  makeBoxMesh(6.55, 0.74, 9.10, 0.12, 0.46, 0.22, { color: BROWN_DARK, group: 'furniture', phase: 'opt4' }); // left wing
+  makeBoxMesh(7.29, 0.74, 9.10, 0.12, 0.46, 0.22, { color: BROWN_DARK, group: 'furniture', phase: 'opt4' }); // right wing
+
+  // 4) Black articulated industrial reading floor lamp between the retro armchair & brick wall
+  makeBoxMesh(7.22, 0.00, 8.38, 0.24, 0.03, 0.24, { color: IRON, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(7.32, 0.03, 8.48, 0.025, 1.48, 0.025, { color: IRON, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(6.98, 1.48, 8.48, 0.36, 0.025, 0.025, { color: IRON, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(6.90, 1.35, 8.40, 0.18, 0.14, 0.18, { color: IRON, group: 'furniture', phase: 'opt4' }); // black shade
+  makeBoxMesh(6.94, 1.32, 8.44, 0.10, 0.04, 0.10, { color: FILAMENT, emissive: 0.95, group: 'furniture', phase: 'opt4' });
+
+  // 5) Wall gallery on East brick wall: Lion B&W frame + 2 retro frames + Acoustic Guitar + Electric Bass!
+  // Large B&W Lion frame (Z = 7.45..8.05, Y = 1.42..2.22)
+  makeBoxMesh(X3_1 - 0.03, 1.42, 7.45, 0.03, 0.80, 0.60, { color: IRON, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(X3_1 - 0.035, 1.46, 7.49, 0.01, 0.72, 0.52, { color: [0.28, 0.28, 0.29, 1], group: 'furniture', phase: 'opt4' });
+  // Two smaller retro framed posters (Fresh Popcorn + Vintage typography)
+  makeBoxMesh(X3_1 - 0.03, 1.56, 8.15, 0.025, 0.42, 0.28, { color: IRON, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(X3_1 - 0.035, 1.59, 8.18, 0.01, 0.36, 0.22, { color: [0.90, 0.85, 0.78, 1], group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(X3_1 - 0.03, 1.54, 8.52, 0.025, 0.44, 0.30, { color: IRON, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(X3_1 - 0.035, 1.57, 8.55, 0.01, 0.38, 0.24, { color: [0.88, 0.86, 0.82, 1], group: 'furniture', phase: 'opt4' });
+  // Acoustic Guitar hanging on brick wall (Z = 8.95, Y = 1.15..2.05)
+  makeBoxMesh(X3_1 - 0.12, 1.15, 8.88, 0.10, 0.46, 0.34, { color: [0.64, 0.40, 0.18, 1], group: 'furniture', phase: 'opt4' }); // guitar body
+  makeBoxMesh(X3_1 - 0.09, 1.61, 9.02, 0.04, 0.46, 0.06, { color: [0.35, 0.22, 0.12, 1], group: 'furniture', phase: 'opt4' }); // neck
+  // Electric Bass hanging next to it (Z = 9.36, Y = 1.38..2.38)
+  makeBoxMesh(X3_1 - 0.08, 1.38, 9.26, 0.06, 0.44, 0.28, { color: [0.22, 0.16, 0.12, 1], group: 'furniture', phase: 'opt4' }); // bass body
+  makeBoxMesh(X3_1 - 0.07, 1.82, 9.37, 0.035, 0.56, 0.05, { color: [0.58, 0.42, 0.24, 1], group: 'furniture', phase: 'opt4' }); // bass neck
+
+  // 6) Sheer white curtain + rod + warm fairy lights on South window (Z = 9.64)
+  makeBoxMesh(X3_0 + 0.45, 2.38, Z3_1 - 0.08, CFG.a3W - 0.90, 0.03, 0.03, { color: INOX_LIGHT, group: 'furniture', phase: 'opt4' }); // curtain rod
+  makeBoxMesh(X3_1 - 1.15, 1.05, Z3_1 - 0.09, 0.65, 1.33, 0.04, { color: [0.97, 0.97, 0.98, 0.72], group: 'furniture', phase: 'opt4' }); // sheer white curtain
+  // Warm fairy light dots draped at top of window
+  for (const fx of [5.85, 6.10, 6.35, 6.60, 6.85, 7.10]) {
+    makeBoxMesh(fx, 2.18 + ((fx * 7) % 3) * 0.06, Z3_1 - 0.10, 0.035, 0.035, 0.035, { color: FILAMENT, emissive: 1.0, group: 'furniture', phase: 'opt4' });
+  }
+
+  // --- OPTION 4 LAVABO: CASA DE VÓ + INDUSTRIAL CLARO (MEIA-PAREDE 20x20 + RODA-MEIO MADEIRA + SÁLVIA + FERRO + FILAMENTO) ---
+  // Half-wall (h = 1,25 m) tiled in original 20x20 cm floral tiles + wooden chair rail (roda-meio) on North, West & South walls!
+  makeBoxMesh(X4_0, 0.00, Z4_0 + 0.002, CFG.a4W, 1.25, 0.015, { tex: TEX.floralTile, uvScale: 2.5, group: 'wall', wallSide: 'INT', phase: 'opt4' });
+  makeBoxMesh(X4_0, 1.25, Z4_0 + 0.002, CFG.a4W, 0.04, 0.025, { tex: TEX.wood, uvScale: 1.2, group: 'wall', wallSide: 'INT', phase: 'opt4' });
+  makeBoxMesh(X4_0 + 0.002, 0.00, Z4_0, 0.015, 1.25, CFG.a4D, { tex: TEX.floralTile, uvScale: 2.5, group: 'wall', wallSide: 'W', phase: 'opt4' });
+  makeBoxMesh(X4_0 + 0.002, 1.25, Z4_0, 0.025, 0.04, CFG.a4D, { tex: TEX.wood, uvScale: 1.2, group: 'wall', wallSide: 'W', phase: 'opt4' });
+  makeBoxMesh(X4_0, 0.00, Z4_1 - 0.017, CFG.a4W, 1.25, 0.015, { tex: TEX.floralTile, uvScale: 2.5, group: 'wall', wallSide: 'INT', phase: 'opt4' });
+  makeBoxMesh(X4_0, 1.25, Z4_1 - 0.027, CFG.a4W, 0.04, 0.025, { tex: TEX.wood, uvScale: 1.2, group: 'wall', wallSide: 'INT', phase: 'opt4' });
+  // Upper off-white luminous plaster above 1,29 m on North wall (covers floral tile from kitchen side cleanly)
+  makeBoxMesh(X4_0, 1.29, Z4_0 + 0.002, CFG.a4W, H - 1.29, 0.012, { color: [0.97, 0.96, 0.93, 1], group: 'wall', wallSide: 'INT', phase: 'opt4' });
+
+  // Black steel-framed high basculante window (60 x 45 cm) on West wall
+  makeBoxMesh(X4_0 - 0.01, 2.13, Z4_0 + 0.23, 0.04, 0.49, 0.64, { color: IRON, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(X4_0 + 0.01, 2.16, Z4_0 + 0.26, 0.03, 0.43, 0.58, { color: [0.76, 0.85, 0.89, 0.88], group: 'furniture', phase: 'opt4' });
+
+  // Vanity: Slim black iron structure + Sage Green drawer box + 6 cm switchable top + White vessel basin + Black tap
+  makeBoxMesh(1.15, 0.60, Z4_0 + 0.02, 0.80, 0.20, 0.37, { color: SAGE, group: 'furniture', phase: 'opt4' });
+  addOpt4Countertop(1.14, 0.80, Z4_0 + 0.01, 0.82, 0.06, 0.40, 1.4);
+  // Slim iron legs + lower slatted wood/iron towel shelf at Y = 0.28 m
+  for (const [vx, vz] of [[1.15, Z4_0+0.03],[1.93, Z4_0+0.03],[1.15, Z4_0+0.38],[1.93, Z4_0+0.38]]) {
+    makeBoxMesh(vx, 0.00, vz, 0.025, 0.80, 0.025, { color: IRON, group: 'furniture', phase: 'opt4' });
+  }
+  makeBoxMesh(1.16, 0.26, Z4_0 + 0.04, 0.78, 0.025, 0.34, { tex: TEX.wood, uvScale: 1.2, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(1.34, 0.86, Z4_0 + 0.08, 0.42, 0.07, 0.28, { color: [0.98, 0.98, 0.99, 1], group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(1.54, 0.86, Z4_0 + 0.04, 0.026, 0.24, 0.026, { color: IRON, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(1.54, 1.08, Z4_0 + 0.04, 0.026, 0.024, 0.12, { color: IRON, group: 'furniture', phase: 'opt4' });
+
+  // Slim black steel-framed mirror with warm backlit LED + 2 industrial warm filament wall sconces on either side!
+  makeBoxMesh(1.16, 1.32, Z4_0 + 0.015, 0.78, 0.88, 0.014, { color: FILAMENT, emissive: 0.72, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(1.18, 1.34, Z4_0 + 0.028, 0.74, 0.84, 0.016, { color: IRON, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(1.205, 1.365, Z4_0 + 0.034, 0.69, 0.79, 0.014, { color: [0.78, 0.84, 0.88, 1], group: 'furniture', phase: 'opt4' });
+  for (const sx of [1.05, 2.01]) {
+    makeBoxMesh(sx, 1.68, Z4_0 + 0.02, 0.04, 0.12, 0.06, { color: IRON, group: 'furniture', phase: 'opt4' });
+    makeBoxMesh(sx - 0.01, 1.58, Z4_0 + 0.04, 0.06, 0.10, 0.06, { color: FILAMENT, emissive: 0.95, group: 'furniture', phase: 'opt4' });
+  }
+
+  // Toilet with coupled cistern + Industrial iron & wood shelf above cistern (Y = 1,35 m) with small terracotta plant pot!
+  makeBoxMesh(X4_0 + 0.03, 0.00, 4.17, 0.20, 0.78, 0.36, { color: [0.96, 0.96, 0.97, 1], group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(X4_0 + 0.23, 0.00, 4.21, 0.32, 0.36, 0.28, { color: [0.95, 0.95, 0.96, 1], group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(X4_0 + 0.23, 0.36, 4.16, 0.42, 0.06, 0.38, { color: [0.98, 0.98, 0.99, 1], group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(X4_0 + 0.25, 0.42, 4.18, 0.38, 0.025, 0.34, { color: [0.93, 0.93, 0.95, 1], group: 'furniture', phase: 'opt4' });
+  // Shelf over toilet + mini terracotta pot
+  makeBoxMesh(X4_0 + 0.03, 1.38, 4.02, 0.22, 0.03, 0.68, { tex: TEX.wood, uvScale: 1.2, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(X4_0 + 0.03, 1.32, 4.08, 0.20, 0.06, 0.02, { color: IRON, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(X4_0 + 0.03, 1.32, 4.62, 0.20, 0.06, 0.02, { color: IRON, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(X4_0 + 0.08, 1.41, 4.12, 0.12, 0.12, 0.12, { color: TERRA, group: 'furniture', phase: 'opt4' });
+  makeBoxMesh(X4_0 + 0.06, 1.53, 4.10, 0.16, 0.14, 0.16, { color: LEAF_2, group: 'furniture', phase: 'opt4' });
+
+  // =========================================================================
+  // 8. 2D OVERLAY LABELS & DIMENSIONS
+  // =========================================================================
+  const LABELS = [
+    { pos: [1.10, 0.25, 1.75], title: '1 · Cozinha', sub: '2,20 × 3,50 m', accent: '#ef4444' },
+    { pos: [4.95, 0.25, 1.75], title: '2 · Copa / Jantar', sub: '5,25 × 3,50 m', accent: '#3b82f6' },
+    { pos: [5.70, 0.25, 6.65], title: '3 · Sala de TV', sub: '3,80 × 6,05 m', accent: '#f59e0b' },
+    { pos: [3.00, 0.18, 4.90], title: 'Corredor', sub: '1,30 × 2,73 m', accent: '#94a3b8' },
+    { pos: [1.32, 0.22, 4.20], title: '4 · Lavabo', sub: '1,75 × 1,10 m', accent: '#10b981' },
+    { pos: [0.72, 0.22, 5.85], title: '5 · Apoio', sub: '2,95 × 1,90 m', accent: '#8b5cf6' },
+    { pos: [0.90, 0.25, 8.95], title: '6 · Área Frontal', sub: '5,50 × 4,00 m', accent: '#ec4899' },
+    { pos: [6.10, 0.25, -0.95], title: 'Jardim de Inverno', sub: '3,00 × 1,55 m', accent: '#22c55e', opt3Only: true }
+  ];
+
+  const DIMS = [
+    { a: [0, 0.06, -0.32],       b: [2.20, 0.06, -0.32],   text: '2,20 m' },
+    { a: [2.35, 0.06, -0.32],    b: [7.60, 0.06, -0.32],   text: '5,25 m' },
+    { a: [7.95, 0.06, 0],        b: [7.95, 0.06, 3.50],    text: '3,50 m' },
+    { a: [7.95, 0.06, 3.65],     b: [7.95, 0.06, 9.70],    text: '6,05 m' },
+    { a: [3.80, 0.06, 11.30],    b: [7.60, 0.06, 11.30],   text: '3,80 m' },
+    { a: [-1.85, 0.06, 11.30],   b: [3.65, 0.06, 11.30],   text: '5,50 m' },
+    { a: [-2.25, 0.06, 6.95],    b: [-2.25, 0.06, 10.95],  text: '4,00 m' },
+    { a: [-1.15, 0.06, 4.90],    b: [-1.15, 0.06, 6.80],   text: '1,90 m' },
+    { a: [-0.75, 0.06, 5.10],    b: [2.20, 0.06, 5.10],    text: '2,95 m' },
+    { a: [0.45, 0.06, 4.20],     b: [2.20, 0.06, 4.20],    text: '1,75 m' }
+  ];
+
+  // =========================================================================
+  // 9. RENDER LOOP
+  // =========================================================================
+  function getBgColor() {
+    const isLight = document.documentElement.classList.contains('light');
+    return isLight ? [0.93, 0.94, 0.96, 1.0] : [0.09, 0.10, 0.12, 1.0];
+  }
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = glCanvas.clientWidth;
+    const h = glCanvas.clientHeight;
+    if (glCanvas.width !== Math.floor(w * dpr) || glCanvas.height !== Math.floor(h * dpr)) {
+      glCanvas.width = Math.floor(w * dpr);
+      glCanvas.height = Math.floor(h * dpr);
+      ovCanvas.width = Math.floor(w * dpr);
+      ovCanvas.height = Math.floor(h * dpr);
+    }
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+
+  function shouldCutWall(side, eye) {
+    if (wallMode === 'full') return false;
+    if (wallMode === 'low') return true;
+    // Cutaway mode: drop exterior walls that sit between camera and room center
+    const cx = 2.8, cz = 5.4;
+    if (side === 'S' && eye[2] > cz + 0.5) return true;
+    if (side === 'N' && eye[2] < cz - 0.5) return true;
+    if (side === 'E' && eye[0] > cx + 0.5) return true;
+    if (side === 'W' && eye[0] < cx - 0.5) return true;
+    return false;
+  }
+
+  function render() {
+    resize();
+
+    // Smooth camera interpolation
+    const ease = 0.14;
+    cam.yaw += (cam.tYaw - cam.yaw) * ease;
+    cam.pitch += (cam.tPitch - cam.pitch) * ease;
+    cam.dist += (cam.tDist - cam.dist) * ease;
+    for (let i = 0; i < 3; i++) cam.target[i] += (cam.tTarget[i] - cam.target[i]) * ease;
+
+    const bg = getBgColor();
+    gl.clearColor(bg[0], bg[1], bg[2], bg[3]);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    const aspect = glCanvas.width / Math.max(1, glCanvas.height);
+    const proj = mat4Perspective(42 * Math.PI / 180, aspect, 0.1, 100);
+
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+    const eye = [
+      cam.target[0] + cam.dist * cp * sy,
+      cam.target[1] + cam.dist * sp,
+      cam.target[2] + cam.dist * cp * cy
+    ];
+    const view = mat4LookAt(eye, cam.target, [0, 1, 0]);
+    const vp = mat4Mul(proj, view);
+    const ident = mat4Identity();
+
+    gl.useProgram(prog);
+    gl.uniform1i(loc.uTex, 0);
+
+    for (const m of meshes) {
+      if (m.group === 'furniture' && !showFurniture) continue;
+
+      // Phase filtering (opt4 | opt3 | opt2 | proposed | demo | existing)
+      if (phaseMode === 'opt4') {
+        if (m.phase === 'demo' || m.phase === 'new' || m.phase === 'existingOnly' || m.phase === 'opt2' || m.phase === 'opt3' || m.hideInOpt3 || m.hideInOpt4) continue;
+        if (m.floorVariant && m.floorVariant !== opt4FloorMode) continue;
+        if (m.topVariant && m.topVariant !== opt4TopMode) continue;
+      } else if (phaseMode === 'opt3') {
+        if (m.phase === 'demo' || m.phase === 'new' || m.phase === 'existingOnly' || m.phase === 'opt2' || m.phase === 'opt4' || m.hideInOpt3) continue;
+      } else if (phaseMode === 'opt2') {
+        if (m.phase === 'demo' || m.phase === 'new' || m.phase === 'existingOnly' || m.phase === 'opt3' || m.phase === 'opt4' || m.hideInOpt2) continue;
+      } else if (phaseMode === 'proposed') {
+        if (m.phase === 'demo' || m.phase === 'existingOnly' || m.phase === 'opt2' || m.phase === 'opt3' || m.phase === 'opt4') continue;
+      } else if (phaseMode === 'demo') {
+        if (m.phase === 'existingOnly' || m.phase === 'opt2' || m.phase === 'opt3' || m.phase === 'opt4') continue;
+      } else if (phaseMode === 'existing') {
+        if (m.phase === 'new' || m.phase === 'opt2' || m.phase === 'opt3' || m.phase === 'opt4') continue;
+      }
+
+      let model = ident;
+      if (m.group === 'wall') {
+        const cut = shouldCutWall(m.wallSide, eye);
+        if (cut) {
+          if (m.isUpper) continue;
+          const targetH = wallMode === 'low' ? 1.15 : 0.35;
+          const scaleY = Math.min(1, targetH / Math.max(0.01, m.height));
+          model = new Float32Array([
+            1, 0, 0, 0,
+            0, scaleY, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1
+          ]);
+        }
+      }
+
+      let drawColor = m.color;
+      let useTex = !!m.tex;
+      let emissive = m.emissive;
+
+      if (phaseMode === 'demo' && m.group === 'wall') {
+        if (m.phase === 'demo') {
+          drawColor = [0.92, 0.22, 0.22, 0.58];
+          useTex = false;
+          emissive = 0.25;
+        } else if (m.phase === 'new') {
+          drawColor = [0.14, 0.78, 0.44, 0.92];
+          useTex = false;
+          emissive = 0.25;
+        }
+      }
+
+      const mvp = mat4Mul(vp, model);
+      gl.uniformMatrix4fv(loc.uMVP, false, mvp);
+      gl.uniformMatrix4fv(loc.uModel, false, model);
+      gl.uniform4fv(loc.uColor, drawColor);
+      gl.uniform1f(loc.uEmissive, emissive);
+
+      if (useTex) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, m.tex);
+        gl.uniform1f(loc.uUseTex, 1.0);
+      } else {
+        gl.uniform1f(loc.uUseTex, 0.0);
+      }
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.posBuf);
+      gl.enableVertexAttribArray(loc.aPos);
+      gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.normBuf);
+      gl.enableVertexAttribArray(loc.aNorm);
+      gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.uvBuf);
+      gl.enableVertexAttribArray(loc.aUV);
+      gl.vertexAttribPointer(loc.aUV, 2, gl.FLOAT, false, 0, 0);
+
+      gl.drawArrays(gl.TRIANGLES, 0, m.count);
+    }
+
+    // Draw 2D overlay (dimensions & room labels)
+    drawOverlay(vp);
+    
+  // Mobile 2-finger pinch-to-zoom & 2-finger pan
+  let prevPinchDist = 0, prevMidX = 0, prevMidY = 0;
+
+  glCanvas.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) {
+      dragging = false;
+      const t0 = e.touches[0], t1 = e.touches[1];
+      prevPinchDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      prevMidX = (t0.clientX + t1.clientX) / 2;
+      prevMidY = (t0.clientY + t1.clientY) / 2;
+    }
+  }, { passive: false });
+
+  glCanvas.addEventListener('touchmove', e => {
+    if (e.touches.length === 2) {
+      e.preventDefault();
+      const t0 = e.touches[0], t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const midX = (t0.clientX + t1.clientX) / 2;
+      const midY = (t0.clientY + t1.clientY) / 2;
+      if (prevPinchDist > 10) {
+        const ratio = prevPinchDist / Math.max(10, dist);
+        cam.tDist = Math.max(1.4, Math.min(28, cam.tDist * ratio));
+      }
+      const dx = midX - prevMidX;
+      const dy = midY - prevMidY;
+      const s = cam.tDist * 0.0016;
+      const cy = Math.cos(cam.tYaw), sy = Math.sin(cam.tYaw);
+      const cp = Math.cos(cam.tPitch), sp = Math.sin(cam.tPitch);
+      cam.tTarget[0] += (-dx * cy - dy * sp * sy) * s;
+      cam.tTarget[1] += (dy * cp) * s;
+      cam.tTarget[2] += (dx * sy - dy * sp * cy) * s;
+      prevPinchDist = dist; prevMidX = midX; prevMidY = midY;
+    }
+  }, { passive: false });
+
+  const renderModal = document.getElementById('render-modal');
+  document.getElementById('btn-render-modal').addEventListener('click', () => renderModal.classList.remove('hidden'));
+  document.getElementById('btn-render-close').addEventListener('click', () => renderModal.classList.add('hidden'));
+  renderModal.addEventListener('click', e => { if (e.target === renderModal) renderModal.classList.add('hidden'); });
+
+  requestAnimationFrame(render);
+
+  }
+
+  function drawOverlay(vp) {
+    const w = ovCanvas.width, h = ovCanvas.height;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    ovCtx.clearRect(0, 0, w, h);
+    if (!showLabels) return;
+
+    const isLight = document.documentElement.classList.contains('light');
+    ovCtx.save();
+    ovCtx.scale(dpr, dpr);
+    const cw = w / dpr, ch = h / dpr;
+
+    // Dimension lines
+    ovCtx.lineWidth = 1.25;
+    ovCtx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    for (const d of DIMS) {
+      const pa = projectPoint(d.a, vp, cw, ch);
+      const pb = projectPoint(d.b, vp, cw, ch);
+      if (!pa || !pb) continue;
+      ovCtx.strokeStyle = isLight ? 'rgba(30,41,59,0.55)' : 'rgba(226,232,240,0.55)';
+      ovCtx.beginPath();
+      ovCtx.moveTo(pa[0], pa[1]);
+      ovCtx.lineTo(pb[0], pb[1]);
+      ovCtx.stroke();
+
+      // End ticks
+      ovCtx.fillStyle = isLight ? '#0f172a' : '#f8fafc';
+      ovCtx.beginPath();
+      ovCtx.arc(pa[0], pa[1], 2.5, 0, Math.PI * 2);
+      ovCtx.arc(pb[0], pb[1], 2.5, 0, Math.PI * 2);
+      ovCtx.fill();
+
+      // Midpoint pill
+      const mx = (pa[0] + pb[0]) / 2;
+      const my = (pa[1] + pb[1]) / 2;
+      const tw = ovCtx.measureText(d.text).width + 10;
+      ovCtx.fillStyle = isLight ? 'rgba(255,255,255,0.9)' : 'rgba(15,23,42,0.88)';
+      ovCtx.beginPath();
+      ovCtx.roundRect(mx - tw / 2, my - 9, tw, 18, 4);
+      ovCtx.fill();
+      ovCtx.fillStyle = isLight ? '#0f172a' : '#f8fafc';
+      ovCtx.textAlign = 'center';
+      ovCtx.textBaseline = 'middle';
+      ovCtx.fillText(d.text, mx, my);
+    }
+
+    // Room badges
+    for (const lb of LABELS) {
+      if (lb.opt3Only && phaseMode !== 'opt3' && phaseMode !== 'opt4') continue;
+      const p = projectPoint(lb.pos, vp, cw, ch);
+      if (!p) continue;
+      ovCtx.font = '600 12px system-ui, -apple-system, sans-serif';
+      const w1 = ovCtx.measureText(lb.title).width;
+      ovCtx.font = '500 10.5px ui-monospace, SFMono-Regular, monospace';
+      const w2 = ovCtx.measureText(lb.sub).width;
+      const bw = Math.max(w1, w2) + 20;
+      const bh = 34;
+
+      ovCtx.fillStyle = isLight ? 'rgba(255,255,255,0.92)' : 'rgba(17,24,39,0.88)';
+      ovCtx.strokeStyle = lb.accent;
+      ovCtx.lineWidth = 1.5;
+      ovCtx.beginPath();
+      ovCtx.roundRect(p[0] - bw / 2, p[1] - bh / 2, bw, bh, 7);
+      ovCtx.fill();
+      ovCtx.stroke();
+
+      ovCtx.textAlign = 'center';
+      ovCtx.textBaseline = 'middle';
+      ovCtx.fillStyle = isLight ? '#0f172a' : '#f8fafc';
+      ovCtx.font = '600 12px system-ui, -apple-system, sans-serif';
+      ovCtx.fillText(lb.title, p[0], p[1] - 6);
+
+      ovCtx.fillStyle = isLight ? '#475569' : '#cbd5e1';
+      ovCtx.font = '500 10.5px ui-monospace, SFMono-Regular, monospace';
+      ovCtx.fillText(lb.sub, p[0], p[1] + 8);
+    }
+
+    ovCtx.restore();
+  }
+
+  // =========================================================================
+  // 10. INTERACTION (ORBIT, PAN, ZOOM, TOUCH & UI BUTTONS)
+  // =========================================================================
+  let dragging = false, panMode = false, lastX = 0, lastY = 0;
+
+  glCanvas.addEventListener('contextmenu', e => e.preventDefault());
+  glCanvas.addEventListener('auxclick', e => { if (e.button === 1 || e.button === 2) e.preventDefault(); });
+  glCanvas.addEventListener('mousedown', e => { if (e.button === 1 || e.button === 2) e.preventDefault(); });
+  glCanvas.addEventListener('pointerdown', e => {
+    if (e.button === 1 || e.button === 2) e.preventDefault();
+    dragging = true;
+    // Middle button (1), Right button (2), or Shift+Left = PAN (move house left/right/up/down)
+    panMode = (e.button === 1 || e.button === 2 || (e.buttons & 4) !== 0 || (e.buttons & 2) !== 0 || e.shiftKey);
+    lastX = e.clientX; lastY = e.clientY;
+    glCanvas.style.cursor = panMode ? 'move' : 'grabbing';
+    glCanvas.setPointerCapture(e.pointerId);
+  });
+  glCanvas.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    if (panMode) {
+      // True screen-space pan (left/right/up/down relative to camera view!)
+      const s = cam.tDist * 0.00145;
+      const cy = Math.cos(cam.tYaw), sy = Math.sin(cam.tYaw);
+      const cp = Math.cos(cam.tPitch), sp = Math.sin(cam.tPitch);
+      // Camera right vector = (cy, 0, -sy)
+      // Camera up vector    = (-sp * sy, cp, -sp * cy)
+      cam.tTarget[0] += (-dx * cy - dy * sp * sy) * s;
+      cam.tTarget[1] += (dy * cp) * s;
+      cam.tTarget[2] += (dx * sy - dy * sp * cy) * s;
+    } else {
+      cam.tYaw -= dx * 0.0075;
+      cam.tPitch = Math.max(0.08, Math.min(1.55, cam.tPitch + dy * 0.0065));
+    }
+  });
+  const endDrag = () => { dragging = false; panMode = false; glCanvas.style.cursor = 'grab'; };
+  glCanvas.addEventListener('pointerup', endDrag);
+  glCanvas.addEventListener('pointercancel', endDrag);
+  glCanvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    cam.tDist = Math.max(1.4, Math.min(28, cam.tDist * (1 + e.deltaY * 0.0011)));
+  }, { passive: false });
+
+  window.setCamera = function(name) {
+    const p = PRESETS[name];
+    if (!p) return;
+    activeCamName = name;
+    cam.tYaw = p.yaw;
+    cam.tPitch = p.pitch;
+    cam.tDist = p.dist;
+    cam.tTarget = [...p.target];
+
+    document.querySelectorAll('#camera-bar button').forEach(btn => {
+      const on = btn.dataset.cam === name;
+      btn.className = on
+        ? 'pill-btn px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+        : 'pill-btn px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)]';
+    });
+  };
+
+  document.querySelectorAll('#camera-bar button').forEach(btn => {
+    btn.addEventListener('click', () => window.setCamera(btn.dataset.cam));
+  });
+
+  document.querySelectorAll('.phase-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      phaseMode = btn.dataset.phase;
+      document.querySelectorAll('.phase-btn').forEach(b => {
+        const on = b.dataset.phase === phaseMode;
+        b.className = on
+          ? 'phase-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
+          : 'phase-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)]';
+      });
+    });
+  });
+
+  document.querySelectorAll('.floor-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      opt4FloorMode = btn.dataset.floor;
+      document.querySelectorAll('.floor-btn').forEach(b => {
+        const on = b.dataset.floor === opt4FloorMode;
+        b.className = on
+          ? 'floor-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] shrink-0'
+          : 'floor-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0';
+      });
+    });
+  });
+
+  document.querySelectorAll('.top-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      opt4TopMode = btn.dataset.top;
+      document.querySelectorAll('.top-btn').forEach(b => {
+        const on = b.dataset.top === opt4TopMode;
+        b.className = on
+          ? 'top-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] shrink-0'
+          : 'top-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0';
+      });
+    });
+  });
+
+  document.querySelectorAll('.wall-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      wallMode = btn.dataset.wall;
+      document.querySelectorAll('.wall-btn').forEach(b => {
+        const on = b.dataset.wall === wallMode;
+        b.className = on
+          ? 'wall-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
+          : 'wall-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)]';
+      });
+    });
+  });
+
+  document.getElementById('btn-furniture').addEventListener('click', () => {
+    showFurniture = !showFurniture;
+    document.getElementById('dot-furniture').style.background = showFurniture ? 'var(--success)' : 'var(--muted-foreground)';
+  });
+
+  document.getElementById('btn-labels').addEventListener('click', () => {
+    showLabels = !showLabels;
+    document.getElementById('dot-labels').style.background = showLabels ? 'var(--success)' : 'var(--muted-foreground)';
+  });
+
+  const panel = document.getElementById('info-panel');
+  document.getElementById('btn-panel-toggle').addEventListener('click', () => {
+    panel.classList.toggle('hidden');
+    panel.classList.toggle('flex');
+  });
+  document.getElementById('btn-panel-close').addEventListener('click', () => {
+    panel.classList.add('hidden');
+    panel.classList.remove('flex');
+  });
+
+  requestAnimationFrame(render);
+})();
+</script>
+
+  <!-- Fullscreen Render Preview Modal -->
+  <div id="render-modal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-3">
+    <div class="w-full max-w-4xl flex items-center justify-between gap-2 mb-2">
+      <span class="text-xs sm:text-sm font-semibold text-white truncate">Prévia Fotorrealista · Granito Branco Itaúnas + Ladrilho Geométrico</span>
+      <button id="btn-render-close" class="px-3 py-1.5 rounded-lg bg-white/15 text-white text-xs font-medium hover:bg-white/25 shrink-0">Fechar ✕</button>
+    </div>
+    <img src="./render.jpg" alt="Render Fotorrealista" class="max-h-[82vh] max-w-full rounded-xl border border-white/15 object-contain shadow-2xl" />
+  </div>
+</body>
+</html>
