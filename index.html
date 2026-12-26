@@ -82,13 +82,14 @@
 
       <!-- Floating Controls Bottom-Left -->
       <div class="absolute bottom-3 left-3 flex flex-wrap items-center gap-1.5 z-10 max-w-[calc(100%-1.5rem)]">
-        <div class="flex items-center rounded-lg border border-[var(--border)] bg-[var(--card)]/95 backdrop-blur p-1 gap-1 shadow-sm">
-          <span class="text-xs text-[var(--muted-foreground)] px-1.5 hidden sm:inline">Opção:</span>
-          <button data-phase="opt4" class="phase-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Op.4 · Vó + Industrial</button>
-          <button data-phase="opt3" class="phase-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)]">Op.3 · Vintage</button>
-          <button data-phase="opt2" class="phase-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)]">Op.2 · U</button>
-          <button data-phase="proposed" class="phase-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)]">Op.1 · Ilha</button>
-          <button data-phase="existing" class="phase-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)]">Atual</button>
+        <div class="flex items-center rounded-lg border border-[var(--border)] bg-[var(--card)]/95 backdrop-blur p-1 gap-1 shadow-sm overflow-x-auto max-w-full">
+          <span class="text-xs text-[var(--muted-foreground)] px-1.5 hidden sm:inline shrink-0">Opção:</span>
+          <button data-phase="opt4a" class="phase-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] shrink-0">Op.4A · Pass. 90cm</button>
+          <button data-phase="opt4b" class="phase-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">Op.4B · Pass. 1,05m</button>
+          <button data-phase="opt4" class="phase-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">Op.4 (Salva)</button>
+          <button data-phase="opt3" class="phase-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">Op.3</button>
+          <button data-phase="opt2" class="phase-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">Op.2</button>
+          <button data-phase="existing" class="phase-btn px-2 py-1 rounded text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">Atual</button>
         </div>
 
         <div class="flex items-center rounded-lg border border-[var(--border)] bg-[var(--card)]/95 backdrop-blur p-1 gap-1 shadow-sm">
@@ -340,7 +341,7 @@
 
   // State
   let wallMode = 'cutaway'; // 'cutaway' | 'low' | 'full'
-  let phaseMode = 'opt4'; // 'opt4' | 'opt3' | 'opt2' | 'proposed' | 'demo' | 'existing'
+  let phaseMode = 'opt4a'; // 'opt4a' | 'opt4b' | 'opt4' | 'opt3' | 'opt2' | 'proposed' | 'demo' | 'existing'
   let opt4FloorMode = 'concrete'; // 'concrete' | 'greyconcrete' | 'terrazzo' | 'hydraulicGeo' | 'hydraulic' | 'terracotta' | 'caquinho'
   let opt4TopMode = 'graniteLight'; // 'graniteLight' (Branco Itaúnas) | 'sand' | 'graphite' | 'inox' | 'wood'
   let showFurniture = true;
@@ -1095,6 +1096,7 @@
       phase: opts.phase || 'keep',   // 'keep' | 'demo' | 'new' | 'existingOnly' | 'opt2' | 'opt3' | 'opt4'
       floorVariant: opts.floorVariant || null,
       topVariant: opts.topVariant || null,
+      opt4Sub: opts.opt4Sub || null, // 'orig' | 'a' | 'b' (for Option 4 passage variants)
       hideInOpt2: !!opts.hideInOpt2,
       hideInOpt3: !!opts.hideInOpt3,
       hideInOpt4: !!opts.hideInOpt4,
@@ -1141,7 +1143,7 @@
       posBuf, normBuf, uvBuf, count: pos.length / 3,
       color: opts.color || [1, 1, 1, 1], tex: opts.tex || null, emissive: opts.emissive || 0,
       group: opts.group || 'furniture', phase: opts.phase || 'keep',
-      floorVariant: opts.floorVariant || null, topVariant: opts.topVariant || null,
+      floorVariant: opts.floorVariant || null, topVariant: opts.topVariant || null, opt4Sub: opts.opt4Sub || null,
       hideInOpt2: !!opts.hideInOpt2, hideInOpt3: !!opts.hideInOpt3, hideInOpt4: !!opts.hideInOpt4,
       wallSide: opts.wallSide || null, isUpper: !!opts.isUpper, yBase: y0, height: y1 - y0
     });
@@ -1776,7 +1778,13 @@
 
   // Option 4 Walls & Exposed Steel Structural Beams (lighter graphite/steel industrial touch)
   makeBoxMesh(X1_1 - 0.02, H - 0.24, 0, 0.19, 0.24, CFG.a2D, { color: STEEL_SOFT, group: 'wall', wallSide: 'INT', isUpper: true, phase: 'opt4' });
-  addWallZ(0, 0.88, X1_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'INT', phase: 'opt4' });
+  // Fridge side wall varies by Option 4 sub-variant:
+  // - Op.4 (orig): 0,88 m masonry wing wall
+  // - Op.4A:       0,82 m masonry wing wall (gives exact 90 cm passage with 1,78 m peninsula!)
+  // - Op.4B:       NO masonry wing wall — slim 18 mm Sage MDF side panel (0,75 m) for wide ~1,05 m passage!
+  addWallZ(0, 0.88, X1_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'INT', phase: 'opt4', opt4Sub: 'orig' });
+  addWallZ(0, 0.82, X1_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'INT', phase: 'opt4', opt4Sub: 'a' });
+  makeBoxMesh(X1_1 - 0.01, 0.00, 0.02, 0.03, 2.24, 0.75, { color: SAGE, group: 'furniture', phase: 'opt4', opt4Sub: 'b' });
   addWallX(X4_0, X3_0, Z12_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'INT', phase: 'opt4' });
   addWallX(7.42, X2_1, Z12_1, T, H, { tex: TEX.floralTile, uvScale: 2.5, wallSide: 'INT', phase: 'opt4' });
   makeBoxMesh(X3_0, H - 0.24, Z12_1 - 0.02, 7.42 - X3_0, 0.24, 0.19, { color: STEEL_SOFT, group: 'wall', wallSide: 'INT', isUpper: true, phase: 'opt4' });
@@ -1821,7 +1829,7 @@
   makeBoxMesh(1.46, 0.95, 0.81, 0.025, 0.46, 0.025, { color: IRON, group: 'furniture', phase: 'opt4' });
 
   // Helper for Option 4 live-switchable countertops (5 materials/colors!)
-  function addOpt4Countertop(x, y, z, w, h, d, uvScale = 1.2) {
+  function addOpt4Countertop(x, y, z, w, h, d, uvScale = 1.2, opt4Sub = null) {
     for (const [tv, tex] of [
       ['sand',         TEX.moldedSand],
       ['graphite',     TEX.moldedGraphite],
@@ -1829,7 +1837,7 @@
       ['inox',         TEX.brushedInox],
       ['wood',         TEX.wood]
     ]) {
-      makeBoxMesh(x, y, z, w, h, d, { tex, uvScale, group: 'furniture', phase: 'opt4', topVariant: tv });
+      makeBoxMesh(x, y, z, w, h, d, { tex, uvScale, group: 'furniture', phase: 'opt4', topVariant: tv, opt4Sub });
     }
   }
   function addOpt4PolyTop(pts, y0, y1, uvScale = 1.2) {
@@ -1885,36 +1893,45 @@
   makeBoxMesh(0.75, 1.55, 3.24, 1.15, 0.04, 0.25, { tex: TEX.wood, uvScale: 1.2, group: 'furniture', phase: 'opt4' });
   makeBoxMesh(0.75, 1.98, 3.24, 1.15, 0.04, 0.25, { tex: TEX.wood, uvScale: 1.2, group: 'furniture', phase: 'opt4' });
 
-  // Industrial-Vintage Island (Sage Green body + slim black iron frame + 6 cm switchable slab, 0,95 x 2,15 m)
-  const i4X = 1.95, i4Z = 1.35, i4W = 0.95, i4L = 2.15;
-  makeBoxMesh(i4X + 0.04, 0.00, i4Z + 0.04, i4W - 0.26, 0.14, i4L - 0.06, { color: SAGE_DARK, group: 'furniture', phase: 'opt4' });
-  makeBoxMesh(i4X + 0.02, 0.14, i4Z + 0.02, i4W - 0.24, 0.70, i4L - 0.02, { color: SAGE, group: 'furniture', phase: 'opt4' });
-  addOpt4Countertop(i4X, 0.84, i4Z, i4W, 0.06, i4L, 1.2);
-  for (const lz of [i4Z + 0.04, i4Z + i4L - 0.08]) {
-    makeBoxMesh(i4X + i4W - 0.05, 0, lz, 0.035, 0.84, 0.035, { color: IRON, group: 'furniture', phase: 'opt4' });
-  }
-  // Induction cooktop + built-in oven + Brushed inox island hood (lighter!)
-  const ck4X = i4X + 0.10, ck4Z = i4Z + 0.48;
-  makeBoxMesh(ck4X, 0.90, ck4Z, 0.52, 0.012, 0.60, { color: [0.08, 0.08, 0.09, 1], group: 'furniture', phase: 'opt4' });
-  makeBoxMesh(i4X + 0.005, 0.20, ck4Z, 0.03, 0.60, 0.60, { color: [0.14, 0.14, 0.16, 1], group: 'furniture', phase: 'opt4' });
-  makeBoxMesh(i4X - 0.012, 0.68, ck4Z + 0.06, 0.02, 0.025, 0.48, { color: INOX_LIGHT, group: 'furniture', phase: 'opt4' });
-  const h4X = ck4X + 0.26 - 0.30, h4Z = ck4Z + 0.30 - 0.45;
-  makeBoxMesh(h4X, 1.68, h4Z, 0.60, 0.06, 0.90, { color: INOX_LIGHT, group: 'furniture', phase: 'opt4' });
-  makeBoxMesh(h4X + 0.08, 1.74, h4Z + 0.12, 0.44, 0.14, 0.66, { color: [0.70, 0.73, 0.76, 1], group: 'furniture', phase: 'opt4' });
-  makeBoxMesh(h4X + 0.12, 1.672, h4Z + 0.15, 0.36, 0.01, 0.60, { color: FILAMENT, emissive: 0.85, group: 'furniture', phase: 'opt4' });
-  makeBoxMesh(h4X + 0.16, 1.88, h4Z + 0.30, 0.28, H - 1.88, 0.30, { color: INOX_LIGHT, group: 'furniture', phase: 'opt4' });
-  // Suspended slim black iron overhead shelf with warm wood plank next to hood
-  makeBoxMesh(i4X + 0.18, 2.04, 2.65, 0.50, 0.04, 0.72, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt4' });
-  for (const [rx, rz] of [[i4X+0.18, 2.66],[i4X+0.66, 2.66],[i4X+0.18, 3.34],[i4X+0.66, 3.34]]) {
-    makeBoxMesh(rx, 2.04, rz, 0.02, H - 2.04, 0.02, { color: IRON, group: 'furniture', phase: 'opt4' });
-  }
-  // 3 Industrial stools (slim black iron legs + warm caramel leather seats)
-  for (const sz of [1.62, 2.28, 2.94]) {
-    makeBoxMesh(i4X + i4W - 0.06, 0.62, sz, 0.34, 0.05, 0.34, { color: LEATHER, group: 'furniture', phase: 'opt4' });
-    for (const [lx, lz] of [[0.03,0.03],[0.27,0.03],[0.03,0.27],[0.27,0.27]]) {
-      makeBoxMesh(i4X + i4W - 0.06 + lx, 0, sz + lz, 0.03, 0.62, 0.03, { color: IRON, group: 'furniture', phase: 'opt4' });
+  // Helper to build the East Peninsula for each Option 4 passage variant ('orig': 2,15m | 'a': 1,78m | 'b': 1,85m)
+  function buildOpt4Peninsula(sub, penZ, penL, ckOff, stools) {
+    const pX = 1.95, pW = 0.95;
+    makeBoxMesh(pX + 0.04, 0.00, penZ + 0.04, pW - 0.26, 0.14, penL - 0.06, { color: SAGE_DARK, group: 'furniture', phase: 'opt4', opt4Sub: sub });
+    makeBoxMesh(pX + 0.02, 0.14, penZ + 0.02, pW - 0.24, 0.70, penL - 0.02, { color: SAGE, group: 'furniture', phase: 'opt4', opt4Sub: sub });
+    addOpt4Countertop(pX, 0.84, penZ, pW, 0.06, penL, 1.2, sub);
+    for (const lz of [penZ + 0.04, penZ + penL - 0.08]) {
+      makeBoxMesh(pX + pW - 0.05, 0, lz, 0.035, 0.84, 0.035, { color: IRON, group: 'furniture', phase: 'opt4', opt4Sub: sub });
+    }
+    // Induction cooktop + built-in oven + Brushed inox island hood
+    const ckX = pX + 0.10, ckZ = penZ + ckOff;
+    makeBoxMesh(ckX, 0.90, ckZ, 0.52, 0.012, 0.60, { color: [0.08, 0.08, 0.09, 1], group: 'furniture', phase: 'opt4', opt4Sub: sub });
+    makeBoxMesh(pX + 0.005, 0.20, ckZ, 0.03, 0.60, 0.60, { color: [0.14, 0.14, 0.16, 1], group: 'furniture', phase: 'opt4', opt4Sub: sub });
+    makeBoxMesh(pX - 0.012, 0.68, ckZ + 0.06, 0.02, 0.025, 0.48, { color: INOX_LIGHT, group: 'furniture', phase: 'opt4', opt4Sub: sub });
+    const hX = ckX + 0.26 - 0.30, hZ = ckZ + 0.30 - 0.45;
+    makeBoxMesh(hX, 1.68, hZ, 0.60, 0.06, 0.90, { color: INOX_LIGHT, group: 'furniture', phase: 'opt4', opt4Sub: sub });
+    makeBoxMesh(hX + 0.08, 1.74, hZ + 0.12, 0.44, 0.14, 0.66, { color: [0.70, 0.73, 0.76, 1], group: 'furniture', phase: 'opt4', opt4Sub: sub });
+    makeBoxMesh(hX + 0.12, 1.672, hZ + 0.15, 0.36, 0.01, 0.60, { color: FILAMENT, emissive: 0.85, group: 'furniture', phase: 'opt4', opt4Sub: sub });
+    makeBoxMesh(hX + 0.16, 1.88, hZ + 0.30, 0.28, H - 1.88, 0.30, { color: INOX_LIGHT, group: 'furniture', phase: 'opt4', opt4Sub: sub });
+    // Overhead iron + wood shelf behind hood
+    const shZ = Math.min(2.76, hZ + 0.96);
+    makeBoxMesh(pX + 0.18, 2.04, shZ, 0.50, 0.04, 0.62, { tex: TEX.wood, uvScale: 1.0, group: 'furniture', phase: 'opt4', opt4Sub: sub });
+    for (const [rx, rz] of [[pX+0.18, shZ+0.01],[pX+0.66, shZ+0.01],[pX+0.18, shZ+0.60],[pX+0.66, shZ+0.60]]) {
+      makeBoxMesh(rx, 2.04, rz, 0.02, H - 2.04, 0.02, { color: IRON, group: 'furniture', phase: 'opt4', opt4Sub: sub });
+    }
+    // Bar stools
+    for (const sz of stools) {
+      makeBoxMesh(pX + pW - 0.06, 0.62, sz, 0.34, 0.05, 0.34, { color: LEATHER, group: 'furniture', phase: 'opt4', opt4Sub: sub });
+      for (const [lx, lz] of [[0.03,0.03],[0.27,0.03],[0.03,0.27],[0.27,0.27]]) {
+        makeBoxMesh(pX + pW - 0.06 + lx, 0, sz + lz, 0.03, 0.62, 0.03, { color: IRON, group: 'furniture', phase: 'opt4', opt4Sub: sub });
+      }
     }
   }
+  // Op.4 (Saved original): Peninsula 2,15 m (Z = 1.35..3.50) -> passage 47 cm
+  buildOpt4Peninsula('orig', 1.35, 2.15, 0.48, [1.62, 2.28, 2.94]);
+  // Op.4A (Solution A):    Peninsula 1,78 m (Z = 1.72..3.50) + 0,82 m wall -> EXACT 90 cm passage!
+  buildOpt4Peninsula('a',    1.72, 1.78, 0.38, [1.96, 2.74]);
+  // Op.4B (Solution B):    Peninsula 1,85 m (Z = 1.65..3.50) + no masonry fridge wall -> ~1,05 m open passage!
+  buildOpt4Peninsula('b',    1.65, 1.85, 0.42, [1.80, 2.40, 3.00]);
 
   // --- OPTION 4 COPA: LIGHT INDUSTRIAL TRACK + 3 FILAMENT PENDANTS OVER ORIGINAL WOOD TABLE ---
   makeBoxMesh(4.10, H - 0.08, 1.78, 2.40, 0.035, 0.04, { color: IRON, group: 'furniture', phase: 'opt4' });
@@ -2079,7 +2096,10 @@
     { a: [-2.25, 0.06, 6.95],    b: [-2.25, 0.06, 10.95],  text: '4,00 m' },
     { a: [-1.15, 0.06, 4.90],    b: [-1.15, 0.06, 6.80],   text: '1,90 m' },
     { a: [-0.75, 0.06, 5.10],    b: [2.20, 0.06, 5.10],    text: '2,95 m' },
-    { a: [0.45, 0.06, 4.20],     b: [2.20, 0.06, 4.20],    text: '1,75 m' }
+    { a: [0.45, 0.06, 4.20],     b: [2.20, 0.06, 4.20],    text: '1,75 m' },
+    { a: [2.28, 0.08, 0.88],     b: [2.28, 0.08, 1.35],    text: 'Pass. 0,47 m', onlyPhase: 'opt4' },
+    { a: [2.28, 0.08, 0.82],     b: [2.28, 0.08, 1.72],    text: 'Pass. 0,90 m', onlyPhase: 'opt4a' },
+    { a: [2.20, 0.08, 0.77],     b: [2.28, 0.08, 1.65],    text: 'Pass. ~1,05 m', onlyPhase: 'opt4b' }
   ];
 
   // =========================================================================
@@ -2152,11 +2172,14 @@
     for (const m of meshes) {
       if (m.group === 'furniture' && !showFurniture) continue;
 
-      // Phase filtering (opt4 | opt3 | opt2 | proposed | demo | existing)
-      if (phaseMode === 'opt4') {
+      // Phase filtering (opt4a | opt4b | opt4 | opt3 | opt2 | proposed | demo | existing)
+      const isOpt4Family = (phaseMode === 'opt4' || phaseMode === 'opt4a' || phaseMode === 'opt4b');
+      if (isOpt4Family) {
         if (m.phase === 'demo' || m.phase === 'new' || m.phase === 'existingOnly' || m.phase === 'opt2' || m.phase === 'opt3' || m.hideInOpt3 || m.hideInOpt4) continue;
         if (m.floorVariant && m.floorVariant !== opt4FloorMode) continue;
         if (m.topVariant && m.topVariant !== opt4TopMode) continue;
+        const wantSub = phaseMode === 'opt4a' ? 'a' : (phaseMode === 'opt4b' ? 'b' : 'orig');
+        if (m.opt4Sub && m.opt4Sub !== wantSub) continue;
       } else if (phaseMode === 'opt3') {
         if (m.phase === 'demo' || m.phase === 'new' || m.phase === 'existingOnly' || m.phase === 'opt2' || m.phase === 'opt4' || m.hideInOpt3) continue;
       } else if (phaseMode === 'opt2') {
@@ -2250,6 +2273,7 @@
     ovCtx.lineWidth = 1.25;
     ovCtx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
     for (const d of DIMS) {
+      if (d.onlyPhase && d.onlyPhase !== phaseMode) continue;
       const pa = projectPoint(d.a, vp, cw, ch);
       const pb = projectPoint(d.b, vp, cw, ch);
       if (!pa || !pb) continue;
@@ -2282,7 +2306,7 @@
 
     // Room badges
     for (const lb of LABELS) {
-      if (lb.opt3Only && phaseMode !== 'opt3' && phaseMode !== 'opt4') continue;
+      if (lb.opt3Only && phaseMode !== 'opt3' && phaseMode !== 'opt4' && phaseMode !== 'opt4a' && phaseMode !== 'opt4b') continue;
       const p = projectPoint(lb.pos, vp, cw, ch);
       if (!p) continue;
       ovCtx.font = '600 12px system-ui, -apple-system, sans-serif';
