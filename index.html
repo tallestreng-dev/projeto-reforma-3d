@@ -1105,6 +1105,48 @@
     });
   }
 
+  // Helper: arbitrary extruded 2D polygon prism (pts = [[x,z], ...] in CCW order) for true 45-degree corner sink geometry!
+  function makePolyPrism(pts, y0, y1, opts = {}) {
+    const pos = [], norm = [], uv = [];
+    const us = opts.uvScale || 1.0;
+    const n = pts.length;
+    // Top face (+Y) fan from pts[0]
+    for (let i = 1; i < n - 1; i++) {
+      for (const p of [pts[0], pts[i], pts[i + 1]]) {
+        pos.push(p[0], y1, p[1]); norm.push(0, 1, 0); uv.push(p[0] * us, p[1] * us);
+      }
+    }
+    // Bottom face (-Y)
+    for (let i = 1; i < n - 1; i++) {
+      for (const p of [pts[0], pts[i + 1], pts[i]]) {
+        pos.push(p[0], y0, p[1]); norm.push(0, -1, 0); uv.push(p[0] * us, p[1] * us);
+      }
+    }
+    // Side walls
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = dz / len, nz = -dx / len;
+      const quad = [[a[0],y0,a[1]], [b[0],y0,b[1]], [b[0],y1,b[1]], [a[0],y1,a[1]]];
+      const quv = [[0,0], [len*us,0], [len*us,(y1-y0)*us], [0,(y1-y0)*us]];
+      for (const idx of [0,1,2, 0,2,3]) {
+        pos.push(...quad[idx]); norm.push(nx, 0, nz); uv.push(...quv[idx]);
+      }
+    }
+    const posBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+    const normBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, normBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norm), gl.STATIC_DRAW);
+    const uvBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uv), gl.STATIC_DRAW);
+    meshes.push({
+      posBuf, normBuf, uvBuf, count: pos.length / 3,
+      color: opts.color || [1, 1, 1, 1], tex: opts.tex || null, emissive: opts.emissive || 0,
+      group: opts.group || 'furniture', phase: opts.phase || 'keep',
+      floorVariant: opts.floorVariant || null, topVariant: opts.topVariant || null,
+      hideInOpt2: !!opts.hideInOpt2, hideInOpt3: !!opts.hideInOpt3, hideInOpt4: !!opts.hideInOpt4,
+      wallSide: opts.wallSide || null, isUpper: !!opts.isUpper, yBase: y0, height: y1 - y0
+    });
+  }
+
   // Helper: add a wall along X (from x0 to x1, thickness t at z0..z0+t) with optional openings
   // openings: [{ from, to, sillY, topY }]
   function addWallX(x0, x1, z0, t, h, opts = {}, openings = []) {
@@ -1790,26 +1832,53 @@
       makeBoxMesh(x, y, z, w, h, d, { tex, uvScale, group: 'furniture', phase: 'opt4', topVariant: tv });
     }
   }
+  function addOpt4PolyTop(pts, y0, y1, uvScale = 1.2) {
+    for (const [tv, tex] of [
+      ['sand',         TEX.moldedSand],
+      ['graphite',     TEX.moldedGraphite],
+      ['graniteLight', TEX.graniteLight],
+      ['inox',         TEX.brushedInox],
+      ['wood',         TEX.wood]
+    ]) {
+      makePolyPrism(pts, y0, y1, { tex, uvScale, group: 'furniture', phase: 'opt4', topVariant: tv });
+    }
+  }
 
-  // West Sink Counter (Sage Green cabinetry + 6 cm switchable countertop + 14-place Stainless Dishwasher on North side!)
-  // Dishwasher (60 x 60 x 84 cm) directly on floor at Z = 0.99..1.59
+  // West Sink Counter (CLEAN 90-degree L-corner, NO protruding tooth! + 14-place Dishwasher on North side)
   makeBoxMesh(0.02, 0.00, 0.99, 0.60, 0.84, 0.60, { color: [0.76, 0.79, 0.82, 1], group: 'furniture', phase: 'opt4' }); // inox body
   makeBoxMesh(0.615, 0.72, 0.995, 0.015, 0.11, 0.59, { color: [0.16, 0.17, 0.19, 1], group: 'furniture', phase: 'opt4' }); // dark control panel
   makeBoxMesh(0.625, 0.68, 1.14, 0.025, 0.025, 0.30, { color: [0.35, 0.37, 0.40, 1], group: 'furniture', phase: 'opt4' }); // handle
-  // Remaining sage green cabinet under West counter (Z = 1.62..3.50)
+  // Lower cabinet under West counter (Z = 1.62..2.88) + recessed cabinet below corner sink (Y = 0..0.70 so basin hole is truly hollow!)
   makeBoxMesh(0.00, 0.00, 1.62, 0.56, 0.14, 1.88, { color: SAGE_DARK, group: 'furniture', phase: 'opt4' });
-  makeBoxMesh(0.00, 0.14, 1.62, 0.62, 0.70, 1.88, { color: SAGE, group: 'furniture', phase: 'opt4' });
-  addOpt4Countertop(0.00, 0.84, 0.90, 0.65, 0.06, 2.60, 1.2);
+  makeBoxMesh(0.00, 0.14, 1.62, 0.62, 0.70, 1.26, { color: SAGE, group: 'furniture', phase: 'opt4' }); // Z = 1.62..2.88
+  makeBoxMesh(0.00, 0.14, 2.88, 0.62, 0.56, 0.62, { color: SAGE, group: 'furniture', phase: 'opt4' }); // below recessed corner sink (Y=0.14..0.70)
+  // West countertop stops at Z = 2.88 (corner stone rim built around the real 3D pentagonal cutout!)
+  addOpt4Countertop(0.00, 0.84, 0.90, 0.65, 0.06, 1.98, 1.2);
 
-  // CORNER SINK (Cuba de canto Oeste-Sul, X = 0..0.90, Z = 2.62..3.50 — aproveitando o canto do U!)
-  // Corner cabinet extension (gives generous depth for corner sink & angled access)
-  makeBoxMesh(0.56, 0.00, 2.66, 0.30, 0.14, 0.30, { color: SAGE_DARK, group: 'furniture', phase: 'opt4' });
-  makeBoxMesh(0.56, 0.14, 2.64, 0.32, 0.70, 0.32, { color: SAGE, group: 'furniture', phase: 'opt4' });
-  addOpt4Countertop(0.56, 0.84, 2.62, 0.34, 0.06, 0.34, 1.2);
-  // Stainless steel corner sink basin + matte-black gourmet faucet tucked in West-South corner
-  makeBoxMesh(0.22, 0.896, 2.86, 0.46, 0.014, 0.44, { color: INOX_LIGHT, group: 'furniture', phase: 'opt4' });
-  makeBoxMesh(0.10, 0.90, 3.36, 0.035, 0.36, 0.035, { color: IRON, group: 'furniture', phase: 'opt4' });
-  makeBoxMesh(0.10, 1.24, 3.20, 0.16, 0.03, 0.18, { color: IRON, group: 'furniture', phase: 'opt4' });
+  // TRUE 3D RECESSED PENTAGONAL CORNER SINK IN WEST-SOUTH CORNER (X = 0..0.65, Z = 2.88..3.50, NO TOOTH!)
+  // Cutout pentagon (CCW): back-corner (0.09,3.41) -> south-east (0.57,3.41) -> front-east (0.57,3.12) -> 45-deg front (0.37,2.94) -> north-west (0.09,2.94)
+  // Granite rim strips surrounding the real open 3D cutout hole:
+  addOpt4Countertop(0.00, 0.84, 2.88, 0.09, 0.06, 0.62, 1.2); // West rim (X=0..0.09)
+  addOpt4Countertop(0.09, 0.84, 3.41, 0.56, 0.06, 0.09, 1.2); // South rim (Z=3.41..3.50)
+  addOpt4Countertop(0.09, 0.84, 2.88, 0.56, 0.06, 0.06, 1.2); // North edge rim (Z=2.88..2.94)
+  addOpt4Countertop(0.57, 0.84, 2.94, 0.08, 0.06, 0.47, 1.2); // East edge rim (X=0.57..0.65)
+  // Triangular 45-degree granite corner wedge closing the inner corner smoothly (X=0.37..0.57, Z=2.94..3.12)
+  addOpt4PolyTop([[0.37, 2.94], [0.57, 2.94], [0.57, 3.12]], 0.84, 0.90, 1.2);
+  // Recessed stainless steel basin walls (18 cm deep: Y = 0.72..0.90) + floor + drain!
+  const SINK_WALL = [0.66, 0.70, 0.73, 1];
+  const SINK_FLOOR = [0.54, 0.58, 0.61, 1];
+  makePolyPrism([[0.09,3.41],[0.57,3.41],[0.57,3.12],[0.37,2.94],[0.09,2.94]], 0.71, 0.725, { color: SINK_FLOOR, group: 'furniture', phase: 'opt4' }); // basin bottom
+  makeBoxMesh(0.09, 0.72, 2.94, 0.015, 0.18, 0.47, { color: SINK_WALL, group: 'furniture', phase: 'opt4' }); // West inner wall
+  makeBoxMesh(0.09, 0.72, 3.395, 0.48, 0.18, 0.015, { color: SINK_WALL, group: 'furniture', phase: 'opt4' }); // South inner wall
+  makeBoxMesh(0.09, 0.72, 2.94, 0.28, 0.18, 0.015, { color: SINK_WALL, group: 'furniture', phase: 'opt4' }); // North inner wall
+  makeBoxMesh(0.555, 0.72, 3.12, 0.015, 0.18, 0.29, { color: SINK_WALL, group: 'furniture', phase: 'opt4' }); // East inner wall
+  // 45-degree front inner stainless wall along (0.37,2.94) -> (0.57,3.12)
+  makePolyPrism([[0.37,2.94],[0.57,3.12],[0.558,3.132],[0.358,2.952]], 0.72, 0.90, { color: SINK_WALL, group: 'furniture', phase: 'opt4' });
+  // Stainless steel drain (ralo/válvula) at bottom of recessed basin
+  makeBoxMesh(0.24, 0.726, 3.16, 0.09, 0.006, 0.09, { color: [0.22, 0.24, 0.26, 1], group: 'furniture', phase: 'opt4' });
+  // Matte-black gourmet faucet in the back-left corner (0.05, 3.45) arching diagonally into the basin
+  makeBoxMesh(0.04, 0.90, 3.44, 0.032, 0.36, 0.032, { color: IRON, group: 'furniture', phase: 'opt4' });
+  makePolyPrism([[0.04,3.44],[0.07,3.47],[0.24,3.30],[0.21,3.27]], 1.23, 1.26, { color: IRON, group: 'furniture', phase: 'opt4' });
 
   // South base cabinet (Sage Green + 6 cm switchable countertop) + Industrial slim iron & wood open shelves over floral tiles!
   makeBoxMesh(0.65, 0.00, 2.92, 1.30, 0.14, 0.58, { color: SAGE_DARK, group: 'furniture', phase: 'opt4' });
